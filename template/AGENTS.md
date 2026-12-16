@@ -15,7 +15,7 @@ reads are in `harness.config.json`.
 - Owner: {{OWNER}}. Decisions about product, merges to customers and the rules below are {{OWNER}}'s.
 - Words: use the names in `CONTEXT.md`. A word you invent fails review.
 
-<!-- harness:start — written by agent-harness setup; edit harness.config.json or the harness, not this block -->
+<!-- harness:start — written by Cairn setup; edit harness.config.json or the harness, not this block -->
 ## Rules
 
 1. **Branch names.** Every branch and worktree name follows `docs/harness/branch-naming.md`.

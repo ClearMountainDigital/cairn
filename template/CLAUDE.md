@@ -1,6 +1,6 @@
 @AGENTS.md
 
-<!-- harness:start — written by agent-harness setup -->
+<!-- harness:start — written by Cairn setup -->
 # Claude Code notes
 
 Everything above comes from `AGENTS.md`, the shared rule file. Add a rule there, not here. This
