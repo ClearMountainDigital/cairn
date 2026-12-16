@@ -171,6 +171,32 @@ gh pr merge <n> --merge --match-head-commit <reviewed commit>
 
 ## After a merge
 
+From any worktree with Cairn installed, including after a merge on GitHub, run
+`gh pr view <n> --json state,baseRefName,mergeCommit`. Check for `MERGED`. Use
+`baseRefName` as the target and `mergeCommit.oid` as the full merge SHA.
+
+```bash
+node scripts/harness/handoff.mjs <target> <merge-sha>
+```
+
+This refreshes the origin tracking ref and verifies that the target contains the merge.
+Report publication and primary checkout status separately, including the path, branch,
+target and next step. The target may have advanced since the merge. The check leaves
+the primary branch, index and files alone. Stop cleanup if verification fails.
+
+Only when the owner requests it, repeat the command with `--update`. It fast-forwards
+a clean primary checkout already on the target branch. For another branch, inspect
+`git status` and unpublished commits with the owner before switching. Preserve staged,
+unstaged and untracked work even when it resembles the merged change. Never automatically
+stash, reset or discard it. On a write error, inspect status and permissions before retrying.
+A failed write can leave partial changes.
+
+In the primary checkout, compare `git rev-parse HEAD` with
+`git rev-parse refs/remotes/origin/<target>` after the fetch. Both must print the same
+commit. Rerun the check for a fresh comparison.
+
+Use Codex, Claude Code or Git for task worktree cleanup. Leave the primary checkout intact.
+
 1. `git rev-list --count origin/<target>..<branch>` prints `0`.
 2. Delete the remote branch if it still exists.
 3. Leave the worktree, remove it from the main checkout (`git worktree remove`), and delete the

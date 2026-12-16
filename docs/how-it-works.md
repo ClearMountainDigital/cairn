@@ -46,6 +46,7 @@ docs/harness/                  the documentation of every rule
 scripts/harness/
   lib.mjs                      config, git, target branch
   target-branch.mjs            prints where new work merges
+  handoff.mjs                  verifies a merge and reports the primary checkout
   check-branch-name.mjs        the branch rule
   gate.mjs                     pr | release | pre-push | pre-commit
   pr-check.mjs                 the body format and the merge rules
