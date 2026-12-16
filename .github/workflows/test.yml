@@ -28,3 +28,21 @@ jobs:
           BASE_COMMIT: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: npm run check:version -- "$BASE_COMMIT"
       - run: npm test
+
+  tag-release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tag the tested version
+        env:
+          BASE_COMMIT: ${{ github.event.before }}
+        run: node scripts/tag-version.mjs "$BASE_COMMIT"
