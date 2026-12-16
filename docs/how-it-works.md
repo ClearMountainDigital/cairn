@@ -1,0 +1,104 @@
+# How it works
+
+## The idea
+
+Agents write and merge most of the code. The owner reads much of it after it merged. So the
+harness does three things:
+
+1. **It moves checks to the cheapest place that catches the mistake.** A branch name is checked
+   before a push; the type check runs before a push; the tests that cover a change run before a
+   pull request; everything runs once per release. CI is the clean-checkout second opinion at a
+   release tag, not a toll on every push.
+2. **It makes the pull request the record.** Every body has the same parts: what the user sees
+   now, the proof, what waits for the owner, the gate result and the review. "None" is a
+   statement; a missing part is a mistake.
+3. **It keeps agents from drifting.** Hooks refuse the moves that undo the rules: a bulk snapshot
+   update, a skipped git hook, a push straight to a protected branch, a `gh pr` command the check
+   cannot read, a merge that is the owner's to make. They guard against drift, not against an
+   agent set on getting around them. The code review and the owner are the other two guards.
+
+## The pieces in a project
+
+```
+AGENTS.md                      the rules (Codex reads it; CLAUDE.md imports it)
+CLAUDE.md                      @AGENTS.md + Claude Code notes
+CONTEXT.md                     the project's words
+harness.config.json            flow, owner, branch rules, gate steps, rules files
+docs/harness/                  the documentation of every rule
+scripts/harness/
+  lib.mjs                      config, git, target branch
+  target-branch.mjs            prints where new work merges
+  check-branch-name.mjs        the branch rule
+  gate.mjs                     pr | release | pre-push | pre-commit
+  pr-check.mjs                 the body format and the merge rules
+  prove-red.mjs                runs new tests against the old code
+  review-still-valid.mjs       says whether a review carries over a merge of the target
+  worktree-setup.mjs           git hooks, .env and packages in a new worktree
+  hooks/
+    session-start.mjs          moves a fresh branch onto the target; says where work goes
+    guard-bash.mjs             refuses forbidden shell commands; runs pr-check on gh pr
+    post-edit.mjs              runs gate.onEdit on edited files
+    stop-reminder.mjs          the acceptance list
+.githooks/pre-commit, pre-push
+.claude/settings.json          registers the hooks for Claude Code
+.codex/hooks.json              registers the same hooks for Codex
+.codex/config.toml             Codex settings (MCP servers go here)
+.agents/skills/                pull-request, merge, release (Codex reads these)
+.claude/skills/                links to .agents/skills/ (Claude Code reads these)
+.claude/agents/                change-reviewer, test-steward
+.github/PULL_REQUEST_TEMPLATE.md
+.github/workflows/verify.yml   the release gate on a clean checkout, at a release tag
+```
+
+## Claude Code and Codex, side by side
+
+| Need | Claude Code | Codex |
+| --- | --- | --- |
+| Rules | `CLAUDE.md` → `@AGENTS.md` | `AGENTS.md` |
+| Hooks | `.claude/settings.json` | `.codex/hooks.json` (trust with `/hooks`) |
+| Skills | `.claude/skills/` (links) | `.agents/skills/` |
+| Reviewer agents | `.claude/agents/` as subagents | the same files, followed as instructions |
+| Hook input | JSON on stdin: `tool_name`, `tool_input.command`, `cwd` | the same |
+| Refusing a command | exit 2, reason on stderr | the same |
+
+Both agents run the same hook scripts. Each hook command finds the repository's **main
+checkout** and runs that copy, so a branch cannot loosen the hooks that judge it. A hook change
+is live only after it merges and the main checkout pulls it. (A brand-new project with no copy
+in the main checkout falls back to the current checkout's.)
+
+## The gate steps
+
+`harness.config.json`:
+
+```json
+"gate": {
+  "pr":        [{ "name": "typecheck", "run": "npm run typecheck" },
+                { "name": "unit tests", "run": "npx vitest related --run {files}", "files": "\\.(ts|tsx)$" },
+                { "name": "migrations", "run": "npm run test:db", "when": ["^db/migrations/"] }],
+  "release":   [ ... every check ... ],
+  "prePush":   [{ "name": "typecheck", "run": "npm run typecheck" }],
+  "preCommit": [{ "name": "eslint", "run": "npx eslint {files}", "files": "\\.(ts|tsx)$" }],
+  "onEdit":    []
+}
+```
+
+- `when`: run the step only when a changed file matches one of these patterns.
+- `{files}`: the changed (or staged, or edited) files that match `files`. A step with `{files}`
+  and no match is skipped.
+- The PR gate stops at the first failure. The release gate runs everything and lists failures.
+- A PR gate pass on a clean tree records the commit; `pre-push` skips its steps for that commit.
+
+## The rules files
+
+`rulesFiles` lists the files that hold the rules: the harness scripts, hooks, the agent files,
+the merge docs and this config. A pull request that changes one is High risk, and `pr-check
+--merge` refuses an agent merge until the owner ticks `Read and approve`. So an agent cannot
+loosen its own rules. Add the project's own sensitive paths to `highRiskPaths` (for example
+`^db/migrations/`, `^src/auth/`): they need the same approval.
+
+## What is not automated
+
+- **The code review.** The `merge` skill runs it and sorts its findings; the review tool is the
+  agent's own (`/code-review` in Claude Code, `codex review` in Codex).
+- **Which work touches sign-in or money.** The agent declares the risk; the review checks it.
+- **Deploys.** The release skill stops at the tag and tells the owner what waits for them.

@@ -1,0 +1,32 @@
+name: verify
+
+# WHEN THIS RUNS
+#
+# At a release tag, or when someone presses "Run workflow". Never on a push or a pull request.
+# The gate before a pull request is local (node scripts/harness/gate.mjs pr). This job is the
+# second opinion on a clean checkout, worth paying for once per release, not once per push.
+# See docs/harness/releases.md.
+
+on:
+  push:
+    tags:
+      - 'release-*'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+{{CI_SETUP}}
+      - name: Release gate
+        run: node scripts/harness/gate.mjs release
