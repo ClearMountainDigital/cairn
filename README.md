@@ -272,7 +272,7 @@ a sensible set of checks for it.
    Codex will not run a project's checks until you do.
 
 That's it. The next time an agent starts in the project, it reads the rules and the checks are
-active. With release flow, merging a release branch tags the merge commit and starts Verify at that tag.
+active. With release flow, merging a release branch tags the merge commit and publishes a GitHub Release after Verify passes.
 
 **Upgrading later.** When Cairn gets better, run setup again with `--update`. It replaces Cairn's
 own files and preserves your gate commands and installed Verify workflow. Compare

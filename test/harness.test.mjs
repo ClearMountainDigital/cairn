@@ -600,6 +600,16 @@ describe("distribution versions", () => {
     assert.equal(unchanged.status, 1);
     assert.match(unchanged.stderr, /increase.*version/i);
 
+    writeFileSync(manifest, JSON.stringify({ version: "1.0.01" }));
+    commit();
+    const leadingZero = check();
+    assert.equal(leadingZero.status, 1);
+    assert.match(leadingZero.stderr, /Expected a stable Cairn version/);
+
+    writeFileSync(manifest, JSON.stringify({ version: "0.9.9" }));
+    commit();
+    assert.equal(check().status, 1);
+
     writeFileSync(manifest, JSON.stringify({ version: "1.0.1" }));
     commit();
     assert.equal(check().status, 0);
