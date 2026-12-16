@@ -236,7 +236,7 @@ You can switch from trunk to release later.
 
 ## Set it up
 
-You need [Node.js](https://nodejs.org) 18 or newer and [git](https://git-scm.com). Cairn needs
+You need [Node.js](https://nodejs.org) 18.17 or newer and [git](https://git-scm.com). Cairn needs
 nothing else.
 
 **1. Get Cairn.**
@@ -263,13 +263,13 @@ It asks four short questions:
 Cairn looks at your project to see what kind it is (a Node, Python, Go or Rust project) and picks
 a sensible set of checks for it.
 
-**3. Finish in five minutes.**
+**3. Verify the installation.**
 
 1. Open `harness.config.json` in your project and check that the listed checks are the ones you
    really use.
 2. Open `AGENTS.md` and fill in "Project facts": where the app runs, which services it uses.
 3. Add your product's key words to `CONTEXT.md`.
-4. Save the new files on their own branch and open a pull request, like any other change.
+4. Follow the [setup checks](docs/setup-reference.md#after-setup) to run the local gate, connect your remote, and verify the workflow on a hosted runner.
 5. **If you use Codex:** open Codex in the project and type `/hooks`, then trust Cairn's checks.
    Codex will not run a project's checks until you do.
 
@@ -277,7 +277,7 @@ That's it. The next time an agent starts in the project, it reads the rules and 
 active.
 
 **Upgrading later.** When Cairn gets better, run setup again with `--update`. It replaces Cairn's
-own files and leaves your project's files and settings alone.
+own files and preserves your gate commands and installed Verify workflow.
 
 ```bash
 node cairn/setup.mjs --target path/to/your-project --update
