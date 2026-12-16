@@ -11,6 +11,8 @@
  *   --flow release|trunk    release: work collects on release/YYYY-MM-DD; trunk: work goes to the default branch
  *   --default-branch <name> default: main
  *   --agents claude,codex   which agents to set up (default: both)
+ *   --python-version <v>   Python version for GitHub Actions (default: 3.12)
+ *   --ci-runner <label>     GitHub Actions runner (default: ubuntu-24.04)
  *   --update                rewrite the harness's own files from this version; keep the project's
  *   --force                 overwrite every file, the project's own included
  *   --dry-run               print what would change, write nothing
@@ -29,6 +31,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -49,7 +52,6 @@ const HARNESS_OWNED = [
   /^docs\/harness\/(?!decisions\.md$|lessons\.md$)/,
   /^\.claude\/agents\/test-steward\.md$/,
   /^\.github\/PULL_REQUEST_TEMPLATE\.md$/,
-  /^\.github\/workflows\/verify\.yml$/,
 ];
 // Files with a marked block: the block is the harness's, the rest is the project's.
 const BLOCK_FILES = new Set(["AGENTS.md", "CLAUDE.md"]);
@@ -79,13 +81,19 @@ function parseArgs(argv) {
   const o = { agents: "claude,codex", packageScripts: true, gitHooks: true };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    const next = () => argv[++i];
+    const next = () => {
+      const value = argv[++i];
+      if (!value || value.startsWith("--")) throw new Error(`${a} needs a value. Run with --help.`);
+      return value;
+    };
     if (a === "--target") o.target = next();
     else if (a === "--name") o.name = next();
     else if (a === "--owner") o.owner = next();
     else if (a === "--flow") o.flow = next();
     else if (a === "--default-branch") o.defaultBranch = next();
     else if (a === "--agents") o.agents = next();
+    else if (a === "--python-version") o.pythonVersion = next();
+    else if (a === "--ci-runner") o.ciRunner = next();
     else if (a === "--update") o.update = true;
     else if (a === "--force") o.force = true;
     else if (a === "--dry-run") o.dryRun = true;
@@ -106,13 +114,27 @@ const git = (cwd, args) => {
   }
 };
 
+function defaultBranch(target) {
+  const remote = git(target, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]);
+  if (remote) return remote.replace(/^origin\//, "");
+  const branches = (git(target, ["for-each-ref", "--format=%(refname:short)", "refs/heads"]) ?? "")
+    .split("\n").filter(Boolean);
+  for (const candidate of ["main", "master"]) if (branches.includes(candidate)) return candidate;
+  if (branches.length === 1) return branches[0];
+  if (branches.length === 0) {
+    const current = git(target, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+    if (current) return current;
+  }
+  return "main";
+}
+
 async function ask(o, existing) {
   const target = resolve(o.target ?? process.cwd());
   const defaults = {
     name: existing?.project ?? basename(target),
     owner: existing?.owner ?? git(target, ["config", "user.name"])?.split(" ")[0] ?? "the owner",
     flow: existing?.flow ?? "trunk",
-    defaultBranch: existing?.defaultBranch ?? git(target, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"])?.replace(/^origin\//, "") ?? "main",
+    defaultBranch: existing?.defaultBranch ?? defaultBranch(target),
   };
   const answers = { name: o.name, owner: o.owner, flow: o.flow, defaultBranch: o.defaultBranch, agents: o.agents };
   if (!o.yes && process.stdin.isTTY) {
@@ -212,6 +234,13 @@ async function main() {
   }
   const targetDir = resolve(o.target ?? process.cwd());
   if (!existsSync(targetDir)) throw new Error(`${targetDir} does not exist.`);
+  const gitRoot = git(targetDir, ["rev-parse", "--show-toplevel"]);
+  if (gitRoot && realpathSync(gitRoot) !== realpathSync(targetDir)) {
+    throw new Error(`${targetDir} is inside the Git checkout at ${gitRoot}. Run setup at the checkout root.`);
+  }
+  if (!gitRoot && git(targetDir, ["rev-parse", "--is-bare-repository"]) === "true") {
+    throw new Error("Set up Cairn in a Git working tree rather than a bare repository.");
+  }
   const configPath = join(targetDir, "harness.config.json");
   const existingConfig = existsSync(configPath) ? JSON.parse(readFileSync(configPath, "utf8")) : null;
   const a = await ask(o, existingConfig);
@@ -224,7 +253,12 @@ async function main() {
     TODAY: today,
     HARNESS_VERSION: `v${VERSION}`,
   };
-  const detected = detect(targetDir);
+  const pythonVersion = o.pythonVersion ?? "3.12";
+  const ciRunner = o.ciRunner ?? "ubuntu-24.04";
+  if (!/^\d+\.\d+(?:\.\d+)?$/.test(pythonVersion)) throw new Error("--python-version must be a version such as 3.9 or 3.13.2.");
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(ciRunner)) throw new Error("--ci-runner must be one runner label.");
+  const detected = detect(targetDir, { pythonVersion });
+  vars.CI_RUNNER = ciRunner;
   vars.CI_SETUP = detected.ci.join("\n");
 
   const report = { written: [], updated: [], kept: [], skipped: [] };
@@ -351,8 +385,18 @@ async function main() {
     if (changed) write("package.json", `${JSON.stringify(pkg, null, raw.match(/^( +)"/m)?.[1].length ?? 2)}\n`, "updated");
   }
 
-  // 6. Git hooks on.
-  if (o.gitHooks && !o.dryRun) git(targetDir, ["config", "core.hooksPath", ".githooks"]);
+  // 6. Git hooks on, while retaining any active project hook directory.
+  if (o.gitHooks && !o.dryRun) {
+    const hooksPath = git(targetDir, ["config", "--get", "core.hooksPath"]);
+    const defaultHooks = git(targetDir, ["rev-parse", "--git-path", "hooks"]);
+    const hasDefaultHook = !hooksPath && defaultHooks &&
+      ["pre-commit", "pre-push"].some((name) => existsSync(resolve(targetDir, defaultHooks, name)));
+    if ((hooksPath && hooksPath !== ".githooks") || hasDefaultHook) {
+      console.warn(`Existing Git hooks are active at ${hooksPath || defaultHooks}. Add Cairn to those hooks or switch to .githooks after reviewing them.`);
+    } else if (git(targetDir, ["config", "core.hooksPath", ".githooks"]) === null) {
+      console.warn("Could not enable Git hooks. Run git config core.hooksPath .githooks in the project when you have write access.");
+    }
+  }
 
   // ---------- report ----------
   const list = (title, items) => items.length && process.stdout.write(`\n${title}\n${items.map((i) => `  ${i}`).join("\n")}\n`);
@@ -361,15 +405,24 @@ async function main() {
   list("Written:", report.written);
   list("Updated:", report.updated);
   list("Left as they were (the project's own; --update rewrites only the harness's files, --force everything):", report.skipped);
+  if (!config.gate?.pr?.length) console.warn("No PR checks detected. Add the project's existing checks to gate.pr in harness.config.json before opening a pull request.");
+  const hasOrigin = git(targetDir, ["remote", "get-url", "origin"]) !== null;
+  if (!hasOrigin) console.warn("No origin remote. You can verify locally. Connect the intended remote before pushing or opening a pull request.");
+  const workflows = join(targetDir, ".github", "workflows");
+  const otherWorkflows = existsSync(workflows) ? readdirSync(workflows) : [];
+  if (otherWorkflows?.some((file) => /\.ya?ml$/.test(file) && file !== "verify.yml")) {
+    console.warn("Existing GitHub workflows were kept. Review their triggers and runtimes alongside verify.yml before relying on hosted checks.");
+  }
   process.stdout.write(`
 Next:
   1. Read harness.config.json. Check the gate steps match this project's real checks.
   2. Fill in "Project facts" in AGENTS.md, the words in CONTEXT.md, and the invariants in
      .claude/agents/change-reviewer.md.
   3. Run the PR gate once: node scripts/harness/gate.mjs pr
-  4. Commit the harness on its own branch: git switch -c chore/install-cairn${
+  4. With a baseline commit, run node scripts/harness/check-branch-name.mjs chore/install-cairn
+     before creating the install branch. Commit only the harness changes.${
     a.agents.has("codex") ? "\n  5. Codex: open Codex in this folder and run /hooks to trust the project hooks." : ""
-  }${a.flow === "release" ? `\n  ${a.agents.has("codex") ? 6 : 5}. Open the first release branch (docs/harness/releases.md, "Open a release branch").` : ""}
+  }${a.flow === "release" ? `\n  ${a.agents.has("codex") ? 6 : 5}. After the install merges and origin is connected, see docs/harness/releases.md to open the first release branch.` : ""}
 `);
 }
 

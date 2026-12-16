@@ -20,16 +20,16 @@ Both run locally. Their steps are in `harness.config.json` (`gate.pr` and `gate.
 node scripts/harness/gate.mjs pr --catch-up
 ```
 
-1. It fetches the branch this one merges into (`node scripts/harness/target-branch.mjs`), and
-   stops when this branch does not hold its newest copy: tests on older code do not cover what
-   the merge produces. `--catch-up` merges it first instead of stopping.
+1. It fetches from `origin` before choosing the target branch. It stops when the branch lacks
+   the newest available target, or merges the target first with `--catch-up`. A project without
+   a remote can use its local target branch, or run checks on its files before the first commit.
 2. It lists the files the branch changed since it left the target, committed or not.
 3. It runs each step in `gate.pr`. A step with `when` runs only when a changed file matches one
    of its patterns. `{files}` in a step's command becomes the changed files that match its
    `files` pattern.
 4. It stops at the first failing step.
-5. A pass on a clean tree records the commit in `.git/harness/gate-pass`. The pre-push hook
-   skips its own steps for a push of exactly that commit.
+5. A pass on a clean tree after a successful fetch records the commit in `.git/harness/gate-pass`.
+   The pre-push hook skips its own steps for a push of exactly that commit.
 
 **The release gate** runs every check the project has, on the release candidate:
 
@@ -37,8 +37,8 @@ node scripts/harness/gate.mjs pr --catch-up
 node scripts/harness/gate.mjs release
 ```
 
-It does not stop at the first failure. Every step runs, and the summary lists each step that
-failed.
+It runs the configured checks and lists every failure. File-scoped steps use tracked files.
+The gate requires at least one check to run.
 
 **CI** (`.github/workflows/verify.yml`) runs the release gate on a clean checkout when a
 release tag is pushed, or when someone presses **Run workflow**. Never on a push or a pull

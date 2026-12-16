@@ -9,7 +9,7 @@ option, and how upgrades work.
 | --- | --- |
 | `AGENTS.md` | One rule file for every agent. Codex reads it directly; Claude Code reads it through `CLAUDE.md` (`@AGENTS.md`). |
 | Branch rules | `feat/871-what-changed` names, checked before a push. No tool names, no codenames. |
-| Two local gates | The PR gate (what the branch changed, against the newest target) and the release gate (everything). CI runs only at a release tag. |
+| Two local gates | The PR gate (what the branch changed, against the newest target) and the release gate (everything). Hosted verification runs on release tags and manual runs. |
 | Pull request format | One body format with a "Needs \<owner\>" checklist only the owner ticks, checked before `gh pr create` and before every merge. |
 | Merge rules | When an agent may merge its own pull request, the review loop that must come clean first, and the merges only the owner makes. |
 | Test rules | "A failing test is a finding": seven `TEST-CHANGE` codes, no bulk snapshot updates, end-goal tests proved red on the old code. |
@@ -21,7 +21,7 @@ option, and how upgrades work.
 
 ## Set up a project
 
-Node 18 or newer. No packages to install.
+Node 18.17 or newer. No packages to install. For an existing Git project, use the checkout root.
 
 ```bash
 node /path/to/cairn/setup.mjs --target /path/to/project
@@ -37,15 +37,24 @@ node /path/to/cairn/setup.mjs --target /path/to/project --owner Chris --flow rel
 | --- | --- |
 | `--agents claude,codex` | Which agents to set up. Default: both. |
 | `--flow release\|trunk` | Release branch per week, or straight to the default branch. |
+| `--python-version 3.9` | Python version in a new Verify workflow. Default is 3.12. |
+| `--ci-runner ubuntu-24.04` | Runner label in a new Verify workflow. Default is `ubuntu-24.04`. |
 | `--update` | Upgrade a project: rewrite the harness's own files, keep the project's. |
 | `--force` | Overwrite every file, the project's own included. |
 | `--dry-run` | Print what would change. |
 | `--no-package-scripts` | Do not add `gate:pr` and the others to `package.json`. |
 | `--no-git-hooks` | Do not set `core.hooksPath`. |
 
-Setup reads the project to pick its gate steps: `package.json` scripts and ESLint/Vitest for
-Node, Ruff/mypy/pytest for Python, `go vet`/`go test` for Go, `cargo` for Rust. Check them in
-`harness.config.json` afterwards.
+Setup uses existing Node scripts such as `check`, `test`, and `test:browser`. If a Node project
+also has Python files or packaging metadata, the workflow installs both runtimes. For Python-only
+projects, setup recognizes pytest configuration and conventional unittest files. It proposes
+`go vet` and `go test` for Go, and Cargo checks for Rust.
+
+Check `harness.config.json` against the project's real commands. Check the runner and runtime
+versions in `.github/workflows/verify.yml`. If a project already has GitHub workflows, reconcile
+their triggers and tool setup before relying on hosted checks. Verify any extra services, browser
+engines, or package managers your project needs. Existing hook directories remain active. Add
+Cairn to those hooks or switch to `.githooks` after reviewing them.
 
 A project that already has an `AGENTS.md`, `CLAUDE.md` or `.claude/settings.json` keeps it: setup
 adds a marked harness block to the first two and merges its hooks into the third.
@@ -55,11 +64,16 @@ adds a marked harness block to the first two and merges its hooks into the third
 1. Read `harness.config.json`. Make the gate steps match the project's real checks.
 2. Fill in "Project facts" in `AGENTS.md`, the words in `CONTEXT.md`, and the invariants in
    `.claude/agents/change-reviewer.md`.
-3. Run the PR gate once: `node scripts/harness/gate.mjs pr`.
-4. Commit the harness on a branch such as `chore/install-cairn`.
+3. Run `node scripts/harness/gate.mjs pr`. A fresh repository can run checks before its first
+   commit. A local repository can check against its local base before it has an `origin`.
+4. With a baseline commit in place, use the branch-name check before creating an installation
+   branch such as `chore/install-cairn`. Commit the harness changes. Connect the intended Git
+   remote, then run the gate again before opening a pull request.
 5. **Codex only:** open Codex in the project and run `/hooks` to trust the project hooks. Codex
    runs no project hook until you do, and asks again whenever a hook file changes.
-6. **Release flow only:** open the first release branch (`docs/harness/releases.md`).
+6. After the installation merges, use GitHub's **Run workflow** on the default branch. Confirm
+   that the fresh runner installs the dependencies and passes the release gate. In release flow,
+   follow `docs/harness/releases.md` to open the first release branch.
 
 ## Upgrade a project
 
@@ -68,11 +82,11 @@ node /path/to/cairn/setup.mjs --target /path/to/project --update --yes
 ```
 
 It rewrites `scripts/harness/`, `.githooks/`, `.agents/skills/`, `docs/harness/` (not
-`decisions.md` or `lessons.md`), the pull request template and the CI workflow. It replaces only
-the marked block in `AGENTS.md` and `CLAUDE.md`, keeps every value in `harness.config.json`, and
-adds the keys a newer version brings.
+`decisions.md` or `lessons.md`), and the pull request template. It replaces the marked block in `AGENTS.md` and `CLAUDE.md`.
+It preserves the existing Verify workflow and project gate commands. Edit the runner and
+dependency setup in that workflow when upgrading a project's tools.
 
 ## More
 
 - [how-it-works.md](how-it-works.md) — the design, and why each part exists.
-- `npm test` — installs the harness into throwaway projects and drives every script (23 tests).
+- `npm test` — installs the harness into throwaway projects and drives the generated commands and hooks.
