@@ -2,7 +2,7 @@ name: verify
 
 # WHEN THIS RUNS
 #
-# At a release tag, or when someone presses "Run workflow". Never on a push or a pull request.
+# On a release tag push or a workflow dispatch. Release-branch tagging dispatches this workflow at the new tag.
 # The gate before a pull request is local (node scripts/harness/gate.mjs pr). This job is the
 # second opinion on a clean checkout, worth paying for once per release, not once per push.
 # See docs/harness/releases.md.
