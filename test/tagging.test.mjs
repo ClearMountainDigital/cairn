@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { test } from "node:test";
@@ -32,24 +32,59 @@ function repository(t) {
   return { cwd, git, node, remoteTag, commitVersion };
 }
 
-test("a version increase publishes an annotated tag for the exact commit", (t) => {
-  const { git, node, remoteTag, commitVersion } = repository(t);
+function fakeGitHub(cwd) {
+  const bin = join(cwd, "fake-bin");
+  mkdirSync(bin);
+  const log = join(cwd, "gh.log");
+  writeFileSync(join(bin, "gh"), `#!/usr/bin/env node
+const { appendFileSync, existsSync, writeFileSync } = require("node:fs");
+const args = process.argv.slice(2);
+appendFileSync(process.env.CAIRN_GH_LOG, JSON.stringify(args) + "\\n");
+const published = process.env.CAIRN_GH_LOG + ".published";
+if (args[0] === "release" && args[1] === "create") {
+  writeFileSync(published, args[2]);
+  console.log("https://example.invalid/releases/" + args[2]);
+} else if (args.some((arg) => arg.includes("/releases/tags/"))) {
+  if (existsSync(published)) console.log(JSON.stringify({ draft: false, html_url: "https://example.invalid/release" }));
+  else { console.error("gh: Not Found (HTTP 404)"); process.exitCode = 1; }
+} else if (args.some((arg) => arg.endsWith("/dispatches"))) {
+  console.log(JSON.stringify({ workflow_run_id: 42 }));
+} else if (args.some((arg) => arg.endsWith("/actions/runs/42"))) {
+  console.log(JSON.stringify({ status: "completed", conclusion: process.env.CAIRN_VERIFY_RESULT, head_sha: process.env.CAIRN_VERIFY_HEAD }));
+} else {
+  console.error("Unexpected gh call: " + JSON.stringify(args));
+  process.exitCode = 1;
+}
+`, { mode: 0o755 });
+  return {
+    env: { PATH: `${bin}:${process.env.PATH}`, CAIRN_GH_LOG: log, GITHUB_REPOSITORY: "owner/repo" },
+    calls: () => existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").map(JSON.parse) : [],
+  };
+}
+
+test("a version increase publishes one GitHub release from the exact annotated tag", (t) => {
+  const { cwd, git, node, remoteTag, commitVersion } = repository(t);
+  const gh = fakeGitHub(cwd);
   const base = commitVersion("1.1.0");
   const changed = commitVersion("1.2.0");
   const script = join(root, "scripts", "tag-version.mjs");
-  const publish = () => node(script, [base]);
+  const publish = () => node(script, [base], gh.env);
 
   let result = publish();
   assert.equal(result.status, 0, result.stderr + result.stdout);
   assert.equal(remoteTag("v1.2.0"), changed);
+  const creates = () => gh.calls().filter((args) => args.slice(0, 2).join(" ") === "release create");
+  assert.equal(creates().length, 1);
+  assert.deepEqual(creates()[0].slice(2, 4), ["v1.2.0", "--verify-tag"]);
   const original = git("ls-remote", "origin", "refs/tags/v1.2.0");
 
   result = publish();
   assert.equal(result.status, 0, result.stderr + result.stdout);
   assert.equal(git("ls-remote", "origin", "refs/tags/v1.2.0"), original);
+  assert.equal(creates().length, 1);
 
   git("commit", "--allow-empty", "-qm", "Docs without a version change");
-  result = node(script, [changed]);
+  result = node(script, [changed], gh.env);
   assert.equal(result.status, 0, result.stderr + result.stdout);
   assert.match(result.stdout, /version is unchanged/i);
   result = publish();
@@ -58,7 +93,7 @@ test("a version increase publishes an annotated tag for the exact commit", (t) =
   assert.equal(remoteTag("v1.2.0"), changed);
 });
 
-test("a merged release branch tags its merge commit and starts verification at that tag", (t) => {
+test("a merged release publishes only after verification passes on the tagged merge commit", (t) => {
   const { cwd, git, node, remoteTag, commitVersion } = repository(t);
   const mergeCommit = commitVersion("1.0.0");
   const install = node(join(root, "setup.mjs"), ["--flow", "release", "--yes"]);
@@ -67,12 +102,7 @@ test("a merged release branch tags its merge commit and starts verification at t
   assert.match(workflow, /types: \[closed\]/);
   assert.match(workflow, /pull_request\.merge_commit_sha/);
 
-  const bin = join(cwd, "fake-bin");
-  mkdirSync(bin);
-  const gh = join(bin, "gh");
-  const log = join(cwd, "dispatch.log");
-  writeFileSync(gh, "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$DISPATCH_LOG\"\n");
-  chmodSync(gh, 0o755);
+  const gh = fakeGitHub(cwd);
   const eventPath = join(cwd, "event.json");
   const repo = "owner/repo";
   const event = {
@@ -84,17 +114,17 @@ test("a merged release branch tags its merge commit and starts verification at t
       base: { ref: "main", repo: { full_name: repo } },
     },
   };
-  const run = () => {
+  const run = (conclusion = "success", head = mergeCommit) => {
     writeFileSync(eventPath, JSON.stringify(event));
     return node("scripts/harness/tag-release.mjs", [], {
-      GITHUB_EVENT_PATH: eventPath, PATH: `${bin}:${process.env.PATH}`, DISPATCH_LOG: log,
+      ...gh.env, GITHUB_EVENT_PATH: eventPath, CAIRN_VERIFY_RESULT: conclusion, CAIRN_VERIFY_HEAD: head,
     });
   };
   event.pull_request.head.repo.full_name = "fork/repo";
   const fork = run();
   assert.equal(fork.status, 0, fork.stderr + fork.stdout);
   assert.equal(remoteTag("release-2027-01-04-2"), "");
-  assert.ok(!existsSync(log));
+  assert.deepEqual(gh.calls(), []);
 
   event.pull_request.head.repo.full_name = repo;
   event.pull_request.base.ref = "staging";
@@ -116,11 +146,25 @@ test("a merged release branch tags its merge commit and starts verification at t
   assert.equal(remoteTag("release-2027-01-04-2"), "");
 
   event.pull_request.merge_commit_sha = mergeCommit;
+  const creates = () => gh.calls().filter((args) => args.slice(0, 2).join(" ") === "release create");
+  const failed = run("failure");
+  assert.equal(failed.status, 1, failed.stderr + failed.stdout);
+  assert.match(failed.stderr, /Verify run 42 finished with failure/);
+  assert.equal(remoteTag("release-2027-01-04-2"), mergeCommit);
+  assert.equal(creates().length, 0);
+
+  const wrongRun = run("success", "0".repeat(40));
+  assert.equal(wrongRun.status, 1, wrongRun.stderr + wrongRun.stdout);
+  assert.match(wrongRun.stderr, /expected tagged commit/);
+  assert.equal(creates().length, 0);
+
   const merged = run();
   assert.equal(merged.status, 0, merged.stderr + merged.stdout);
-  assert.equal(remoteTag("release-2027-01-04-2"), mergeCommit);
-  assert.deepEqual(readFileSync(log, "utf8").trim().split("\n"),
-    ["workflow", "run", "verify.yml", "--ref", "release-2027-01-04-2", "--repo", repo]);
+  assert.deepEqual(creates()[0].slice(2, 4), ["release-2027-01-04-2", "--verify-tag"]);
+  const dispatch = gh.calls().find((args) => args.some((arg) => arg.endsWith("/dispatches")));
+  assert.ok(dispatch.includes("ref=release-2027-01-04-2"));
+  assert.equal(run().status, 0);
+  assert.equal(creates().length, 1);
   assert.equal(git("rev-parse", "HEAD"), mergeCommit);
 });
 

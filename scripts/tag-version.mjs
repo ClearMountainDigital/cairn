@@ -1,6 +1,6 @@
 import { assertVersionBump } from "../lib/distribution.mjs";
 import { git } from "../template/scripts/harness/lib.mjs";
-import { publishTag } from "../template/scripts/harness/tag-release.mjs";
+import { publishGitHubRelease, publishTag } from "../template/scripts/harness/tag-release.mjs";
 
 try {
   const [base] = process.argv.slice(2);
@@ -13,7 +13,9 @@ try {
     process.stdout.write(`Cairn version is unchanged at ${current}.\n`);
   } else {
     assertVersionBump(previous, current);
-    publishTag(`v${current}`, commit);
+    const tag = `v${current}`;
+    publishTag(tag, commit);
+    publishGitHubRelease(process.env.GITHUB_REPOSITORY, tag, commit, `Cairn ${current}`);
   }
 } catch (error) {
   console.error(error.stderr?.trim() || error.message);

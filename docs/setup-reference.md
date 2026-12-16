@@ -10,7 +10,7 @@ option, and how upgrades work.
 | `AGENTS.md` | One rule file for every agent. Codex reads it directly; Claude Code reads it through `CLAUDE.md` (`@AGENTS.md`). |
 | Branch rules | `feat/871-what-changed` names, checked before a push. No tool names, no codenames. |
 | Two local gates | The PR gate (what the branch changed, against the newest target) and the release gate (everything). Hosted verification runs on release tags and manual runs. |
-| Release tags | In release flow, a release pull request merged into the default branch creates a dated tag on the exact merge commit and starts hosted verification. |
+| Release publishing | In release flow, a release pull request merged into the default branch tags the exact merge commit, verifies that tag, and publishes a GitHub Release. |
 | Pull request format | One body format with a "Needs \<owner\>" checklist only the owner ticks, checked before `gh pr create` and before every merge. |
 | Merge rules | When an agent may merge its own pull request, the review loop that must come clean first, and the merges only the owner makes. |
 | Test rules | "A failing test is a finding": seven `TEST-CHANGE` codes, no bulk snapshot updates, end-goal tests proved red on the old code. |
@@ -95,15 +95,17 @@ installed before Cairn 1.1.0 gain a fingerprint on their next upgrade.
 
 ## Version Cairn
 
-Update the version in `package.json` in the same pull request as changes to the installer,
-its library, or its templates. Use a patch for fixes, a minor version for compatible features,
-and a major version for breaking changes. Documentation and tests outside the distribution
-can change independently.
+Cairn uses stable [Semantic Versioning 2.0.0](https://semver.org/) for its documented setup
+flags, configuration fields, installed commands, and workflow interfaces. Update the version
+in `package.json` with changes to the installer, libraries, or templates. Use a patch for
+compatible fixes, a minor version for compatible features, and a major version for breaking
+changes. Documentation and tests outside the distribution can change independently.
 
 Run `npm run check:version -- origin/main` after committing. GitHub checks the version on
-pull requests and pushes to `main`. After the test matrix passes on `main`, Cairn publishes an
-annotated `v<version>` tag on the tested commit when the version increased.
-
+pull requests and pushes to `main`. When the version increases and both test jobs pass on
+`main`, Cairn tags the tested commit with `v<version>` and publishes a GitHub Release with
+generated notes. The version in the manifest has no `v` prefix. Published tags keep their
+original commits.
 
 ## More
 
