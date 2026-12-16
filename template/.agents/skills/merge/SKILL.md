@@ -68,7 +68,9 @@ gh pr view <n> --json state,baseRefName,mergeCommit
 node scripts/harness/handoff.mjs <target> <merge-sha>
 ```
 
-Report both lines to the owner, including any follow-up. If verification fails, stop before
+Tell the owner in plain language whether the change reached the remote branch, whether
+their local copy is current and what to do next. Include the checkout path, branch and
+remote target. Keep the commit IDs as supporting evidence. If verification fails, stop before
 cleanup. Leave the primary checkout alone unless the owner requests an update. Follow
 "After a merge" in `docs/harness/releases.md` for that step.
 

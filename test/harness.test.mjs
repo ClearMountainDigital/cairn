@@ -938,7 +938,7 @@ test("handoff refuses another branch, untracked collisions, failed writes and di
   git(app, "switch", "-q", "main");
   const file = join(app, "total.txt");
   writeFileSync(file, "untracked\n");
-  assert.match(update(), /local changes/);
+  assert.match(update(), /untracked.*total\.txt/);
   assert.equal(readFileSync(file, "utf8"), "untracked\n");
   rmSync(file);
   const lock = join(app, ".git/index.lock");

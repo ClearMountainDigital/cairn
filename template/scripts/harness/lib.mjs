@@ -129,6 +129,11 @@ export function currentBranch(cwd = process.cwd()) {
   return git(["symbolic-ref", "--quiet", "--short", "HEAD"], { cwd }) ?? "";
 }
 
+/** Inspect tracked and untracked work without refreshing the index. */
+export function checkoutChanges(cwd, { allowFail = true } = {}) {
+  return git(["--no-optional-locks", "status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=none"], { cwd, allowFail });
+}
+
 /** Use the remote target when present, and the local branch for local-only projects. */
 export function resolveTargetRef(target, cwd = process.cwd()) {
   return git(["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${target}^{commit}`], { cwd })
@@ -143,7 +148,7 @@ export function workspaceAdvice(cwd, config) {
   const branch = currentBranch(cwd);
   const target = targetFor(branch, config, cwd);
   const ref = resolveTargetRef(target, cwd);
-  const changes = git(["--no-optional-locks", "status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=none"], { cwd });
+  const changes = checkoutChanges(cwd);
   const head = git(["rev-parse", "--verify", "HEAD"], { cwd });
   if (!head) return "This repository has no first commit. Use the initial checkout for setup.";
 

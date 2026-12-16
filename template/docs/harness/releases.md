@@ -184,6 +184,7 @@ Report publication and primary checkout status separately, including the path, b
 target and next step. The target may have advanced since the merge. The check leaves
 the primary branch, index and files alone. Stop cleanup if verification fails.
 
+Ensure no other session is changing the primary checkout during an update.
 Only when the owner requests it, repeat the command with `--update`. It fast-forwards
 a clean primary checkout already on the target branch. For another branch, inspect
 `git status` and unpublished commits with the owner before switching. Preserve staged,
@@ -191,8 +192,8 @@ unstaged and untracked work even when it resembles the merged change. Never auto
 stash, reset or discard it. On a write error, inspect status and permissions before retrying.
 A failed write can leave partial changes.
 
-In the primary checkout, compare `git rev-parse HEAD` with
-`git rev-parse refs/remotes/origin/<target>` after the fetch. Both must print the same
+After an authorized update, compare `git rev-parse HEAD` with
+`git rev-parse refs/remotes/origin/<target>` in the primary checkout. Both must print the same
 commit. Rerun the check for a fresh comparison.
 
 Use Codex, Claude Code or Git for task worktree cleanup. Leave the primary checkout intact.
