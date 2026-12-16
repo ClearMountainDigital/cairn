@@ -1,0 +1,406 @@
+// End-to-end tests: install the harness into throwaway projects and drive every script.
+// Run: npm test   (node --test test/)
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { after, before, describe, test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const SETUP = join(ROOT, "setup.mjs");
+const work = mkdtempSync(join(tmpdir(), "harness-test-"));
+after(() => rmSync(work, { recursive: true, force: true }));
+
+const env = { ...process.env, GIT_AUTHOR_NAME: "T", GIT_AUTHOR_EMAIL: "t@e.x", GIT_COMMITTER_NAME: "T", GIT_COMMITTER_EMAIL: "t@e.x" };
+delete env.NODE_TEST_CONTEXT; // the projects run node --test themselves
+for (const k of Object.keys(env)) if (k.startsWith("GIT_DIR") || k === "GIT_INDEX_FILE" || k === "GIT_WORK_TREE") delete env[k];
+const sh = (cwd, cmd, args, opts = {}) => spawnSync(cmd, args, { cwd, env, encoding: "utf8", ...opts });
+const git = (cwd, ...args) => execFileSync("git", args, { cwd, env, encoding: "utf8" }).trim();
+const node = (cwd, ...args) => sh(cwd, process.execPath, args);
+
+/** A project with an origin, a passing test, and (release flow) a release branch. */
+function makeProject(name, { flow = "release", files = {} } = {}) {
+  const dir = join(work, name);
+  mkdirSync(dir);
+  git(dir, "init", "-q", "--bare", "origin.git");
+  const app = join(dir, "app");
+  mkdirSync(join(app, "test"), { recursive: true });
+  writeFileSync(join(app, "package.json"), JSON.stringify({ name, scripts: { typecheck: "node -e 0", lint: "node -e 0", test: "node --test" } }, null, 2));
+  writeFileSync(join(app, "add.mjs"), "export const add = (a, b) => a + b;\n");
+  writeFileSync(join(app, "test/add.test.mjs"), 'import t from "node:test"; import a from "node:assert"; import { add } from "../add.mjs"; t("adds", () => a.equal(add(2, 2), 4));\n');
+  for (const [f, c] of Object.entries(files)) {
+    mkdirSync(dirname(join(app, f)), { recursive: true });
+    writeFileSync(join(app, f), c);
+  }
+  git(app, "init", "-q", "-b", "main");
+  git(app, "add", "-A");
+  git(app, "commit", "-qm", "init");
+  git(app, "remote", "add", "origin", join(dir, "origin.git"));
+  git(app, "push", "-q", "origin", "main");
+  if (flow === "release") git(app, "push", "-q", "origin", "main:refs/heads/release/2027-01-04");
+  const r = node(app, SETUP, "--yes", "--flow", flow, "--owner", "Chris", "--name", name);
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  return app;
+}
+
+const GOOD_BODY = `<!-- harness-pr: 1 -->
+
+## Summary
+
+**Before:** The total was wrong.
+**Now:** The total is right.
+
+## Proof
+
+Screen change: no, a calculation only
+
+## Needs Chris
+
+None
+
+## QA/QC
+
+### Checked by machine
+
+- PR gate passed.
+
+### Checked by the agent
+
+- Read the output.
+
+## Checklist
+
+- **Requirements and proof:** the sum test proves it.
+- **Risk:** Low, one function.
+- **Security and privacy:** None
+- **Works with what users run:** yes
+- **Undo:** Revert this PR.
+- **Speed:** None
+- **Accessibility:** None
+- **Packages:** None
+- **Release steps:** None
+- **Live check:** None
+- **Docs and announcement:** None
+- **Known limits:** None
+- **What could break:** None
+- **Database changes:** None
+- **Issues:** Fixes #12
+
+## Technical details
+
+<details>
+<summary>Cause, change, tests and review</summary>
+
+**Cause:** a typo.
+
+**Change:** fixed it.
+
+**Tests:** one.
+
+**Gate:** passed on abc1234.
+
+**Review:** clean on abc1234.
+
+</details>
+`;
+
+describe("setup", () => {
+  let app;
+  before(() => {
+    app = makeProject("install");
+  });
+
+  test("writes every part, renders the flow, and links the skills", () => {
+    for (const f of ["AGENTS.md", "CLAUDE.md", "harness.config.json", ".claude/settings.json", ".codex/hooks.json", ".githooks/pre-push", "scripts/harness/gate.mjs", ".agents/skills/release/SKILL.md", ".claude/skills/merge/SKILL.md"]) {
+      assert.ok(existsSync(join(app, f)), f);
+    }
+    const agents = readFileSync(join(app, "AGENTS.md"), "utf8");
+    assert.match(agents, /Work goes into the release branch/);
+    assert.doesNotMatch(agents, /flow:|\{\{[A-Z_]+\}\}/);
+    assert.equal(git(app, "config", "core.hooksPath"), ".githooks");
+    const pkg = JSON.parse(readFileSync(join(app, "package.json"), "utf8"));
+    assert.equal(pkg.scripts["gate:pr"], "node scripts/harness/gate.mjs pr --catch-up");
+  });
+
+  test("a second run with --update changes nothing", () => {
+    const r = node(app, SETUP, "--yes", "--update");
+    assert.equal(r.status, 0, r.stderr);
+    assert.doesNotMatch(r.stdout, /Updated:/);
+  });
+
+  test("keeps a project's own AGENTS.md and hooks, adding the harness beside them", () => {
+    const dir = join(work, "existing");
+    mkdirSync(join(dir, ".claude"), { recursive: true });
+    git(dir, "init", "-q", "-b", "main");
+    writeFileSync(join(dir, "AGENTS.md"), "# Mine\n\nKeep this line.\n");
+    writeFileSync(join(dir, "CLAUDE.md"), "My Claude notes.\n");
+    writeFileSync(join(dir, ".claude/settings.json"), JSON.stringify({ model: "opus", hooks: { Stop: [{ hooks: [{ type: "command", command: "echo mine" }] }] } }));
+    const r = node(dir, SETUP, "--yes", "--owner", "Chris");
+    assert.equal(r.status, 0, r.stderr);
+    const agents = readFileSync(join(dir, "AGENTS.md"), "utf8");
+    assert.match(agents, /Keep this line\./);
+    assert.match(agents, /<!-- harness:start/);
+    assert.match(readFileSync(join(dir, "CLAUDE.md"), "utf8"), /^@AGENTS\.md\n\nMy Claude notes\./);
+    const settings = JSON.parse(readFileSync(join(dir, ".claude/settings.json"), "utf8"));
+    assert.equal(settings.model, "opus");
+    assert.equal(settings.hooks.Stop.length, 2);
+    // Running again does not add the harness hooks twice.
+    node(dir, SETUP, "--yes", "--update");
+    assert.equal(JSON.parse(readFileSync(join(dir, ".claude/settings.json"), "utf8")).hooks.PreToolUse.length, 1);
+  });
+
+  test("trunk flow leaves out the release parts", () => {
+    const t = makeProject("trunk", { flow: "trunk" });
+    assert.ok(!existsSync(join(t, ".agents/skills/release")));
+    assert.match(readFileSync(join(t, "AGENTS.md"), "utf8"), /Every branch starts from `main`/);
+    assert.equal(node(t, "scripts/harness/target-branch.mjs").stdout.trim(), "main");
+  });
+});
+
+describe("branches and the gate", () => {
+  let app;
+  before(() => {
+    app = makeProject("gate");
+  });
+
+  test("branch names", () => {
+    const ok = (n) => node(app, "scripts/harness/check-branch-name.mjs", n).status === 0;
+    assert.ok(ok("feat/871-supply-order-drawer"));
+    assert.ok(ok("release/2027-01-04"));
+    assert.ok(!ok("release/2027-02-30"));
+    assert.ok(!ok("claude/fix-the-thing"));
+    assert.ok(!ok("fix/codex-made-this"));
+    assert.ok(!ok("feat/friendly-raman"));
+    assert.ok(!ok("feat/x"));
+    assert.ok(!ok("Feat/Upper-Case"));
+  });
+
+  test("the target branch", () => {
+    assert.equal(node(app, "scripts/harness/target-branch.mjs").stdout.trim(), "release/2027-01-04");
+    assert.equal(node(app, "scripts/harness/target-branch.mjs", "--for", "hotfix/broken-total").stdout.trim(), "main");
+  });
+
+  test("the PR gate passes, records the commit, and the pre-push hook skips its steps", () => {
+    git(app, "switch", "-q", "-c", "fix/total-rounding");
+    git(app, "add", "-A");
+    git(app, "commit", "-qm", "harness");
+    const r = node(app, "scripts/harness/gate.mjs", "pr");
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /PR gate PASSED/);
+    const push = sh(app, "git", ["push", "-q", "-u", "origin", "fix/total-rounding"]);
+    assert.equal(push.status, 0, push.stderr);
+    assert.match(push.stdout + push.stderr, /steps are skipped/);
+  });
+
+  test("the PR gate stops when the target moved, and --catch-up merges it", () => {
+    const other = join(work, "gate", "other");
+    git(join(work, "gate"), "clone", "-q", "-b", "release/2027-01-04", join(work, "gate", "origin.git"), other);
+    writeFileSync(join(other, "notes.txt"), "new\n");
+    git(other, "add", "-A");
+    git(other, "commit", "-qm", "move the target");
+    git(other, "push", "-q", "origin", "HEAD:release/2027-01-04");
+    const stop = node(app, "scripts/harness/gate.mjs", "pr");
+    assert.equal(stop.status, 1);
+    assert.match(stop.stderr, /does not hold the newest/);
+    const go = node(app, "scripts/harness/gate.mjs", "pr", "--catch-up");
+    assert.equal(go.status, 0, go.stdout + go.stderr);
+    assert.ok(existsSync(join(app, "notes.txt")));
+  });
+
+  test("a failing step fails the gate", () => {
+    const config = JSON.parse(readFileSync(join(app, "harness.config.json"), "utf8"));
+    config.gate.pr.push({ name: "always fails", run: "exit 3" });
+    writeFileSync(join(app, "harness.config.json"), JSON.stringify(config));
+    const r = node(app, "scripts/harness/gate.mjs", "pr");
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /FAILED at: always fails/);
+    git(app, "checkout", "harness.config.json");
+  });
+});
+
+describe("pull request check", () => {
+  let app;
+  let file;
+  before(() => {
+    app = makeProject("prcheck");
+    file = join(work, "body.md");
+  });
+  const check = (body, ...extra) => {
+    writeFileSync(file, body);
+    return node(app, "scripts/harness/pr-check.mjs", "--body-file", file, ...extra);
+  };
+
+  test("a good body passes", () => {
+    const r = check(GOOD_BODY);
+    assert.equal(r.status, 0, r.stderr);
+  });
+
+  test("the template itself fails until it is filled in", () => {
+    const r = check(readFileSync(join(app, ".github/PULL_REQUEST_TEMPLATE.md"), "utf8"));
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /Before/);
+  });
+
+  test("refuses a ticked box, High risk without approval, and a stray closing word", () => {
+    let r = check(GOOD_BODY.replace("## Needs Chris\n\nNone", "## Needs Chris\n\nFor commit: abc1234\n- [x] Check on a phone"));
+    assert.match(r.stderr, /is ticked/);
+    r = check(GOOD_BODY.replace("Low, one function.", "High, billing."));
+    assert.match(r.stderr, /Read and approve/);
+    r = check(GOOD_BODY.replace("**Change:** fixed it.", "**Change:** this fixes #9 too."));
+    assert.match(r.stderr, /would close that issue/);
+    r = check(GOOD_BODY.replace("- **Undo:** Revert this PR.", "- **Undo:** None"));
+    assert.match(r.stderr, /never "None"/);
+  });
+
+  test("a changed test needs a TEST-CHANGE block", () => {
+    git(app, "switch", "-q", "-c", "fix/sum-check");
+    writeFileSync(join(app, "test/add.test.mjs"), 'import t from "node:test"; t("changed", () => {});\n');
+    let r = check(GOOD_BODY);
+    assert.match(r.stderr, /test\/add\.test\.mjs changed/);
+    r = check(GOOD_BODY.replace("</details>", "TEST-CHANGE: BEHAVIOUR-CHANGED (#12)\n  test/add.test.mjs\n  It now checks nothing.\n\n</details>"));
+    assert.equal(r.status, 0, r.stderr);
+    r = check(GOOD_BODY.replace("</details>", "TEST-CHANGE: WHATEVER\n  test/add.test.mjs\n\n</details>"));
+    assert.match(r.stderr, /not one of/);
+    git(app, "checkout", "test/add.test.mjs");
+  });
+
+  test("merge rules", async () => {
+    const { mergeProblems, checkBody } = await import(join(app, "scripts/harness/pr-check.mjs"));
+    const config = JSON.parse(readFileSync(join(app, "harness.config.json"), "utf8"));
+    const pr = { baseRefName: "release/2027-01-04", headRefName: "fix/total-rounding", headRefOid: "abc1234def", state: "OPEN", files: [{ path: "add.mjs" }] };
+    const clean = checkBody(GOOD_BODY, { owner: "Chris", mode: "merge" }).info;
+    assert.deepEqual(mergeProblems({ pr, info: clean, config, headCommit: "abc1234def" }), []);
+    assert.match(mergeProblems({ pr, info: clean, config }).join(), /match-head-commit/);
+    assert.match(mergeProblems({ pr: { ...pr, baseRefName: "main" }, info: clean, config, headCommit: "abc1234def" }).join(), /Only a hotfix/);
+    assert.match(mergeProblems({ pr: { ...pr, files: [{ path: "scripts/harness/gate.mjs" }] }, info: clean, config, headCommit: "abc1234def" }).join(), /rules files/);
+    const boxed = checkBody(GOOD_BODY.replace("## Needs Chris\n\nNone", "## Needs Chris\n\nFor commit: abc1234\n- [ ] Check on a phone"), { owner: "Chris", mode: "merge" }).info;
+    assert.match(mergeProblems({ pr, info: boxed, config, headCommit: "abc1234def" }).join(), /not ticked/);
+    const owners = checkBody(GOOD_BODY.replace("## Needs Chris\n\nNone", "## Needs Chris\n\nFor commit: abc1234\n- [x] Chris merges: it goes live"), { owner: "Chris", mode: "merge" }).info;
+    assert.match(mergeProblems({ pr, info: owners, config, headCommit: "abc1234def" }).join(), /Chris merges this one/);
+  });
+});
+
+describe("agent hook", () => {
+  let app;
+  let judge;
+  let config;
+  before(async () => {
+    app = makeProject("hook");
+    ({ judge } = await import(join(app, "scripts/harness/hooks/guard-bash.mjs")));
+    config = JSON.parse(readFileSync(join(app, "harness.config.json"), "utf8"));
+  });
+  const refused = (cmd) => judge(cmd, app, config) !== null;
+
+  test("refuses what the rules forbid", () => {
+    assert.ok(refused("npx vitest -u"));
+    assert.ok(refused("npx playwright test --update-snapshots"));
+    assert.ok(refused("git commit --no-verify -m x"));
+    assert.ok(refused("git push origin main"));
+    assert.ok(refused("git push origin HEAD:release/2027-01-04"));
+    assert.ok(refused("cd x && gh pr create --base main --title t --body-file b.md"));
+    assert.ok(refused("gh pr create --base main --title t --body 'x'"));
+    assert.ok(refused("gh pr create --fill"));
+    assert.ok(refused("gh pr merge 12 --merge"));
+    assert.ok(refused("gh pr merge 12 --merge --admin --match-head-commit abc"));
+    assert.ok(refused("gh api -X PUT repos/o/r/pulls/12/merge"));
+    assert.ok(refused("gh alias set m 'pr merge'"));
+  });
+
+  test("lets ordinary work through", () => {
+    assert.ok(!refused("npm test"));
+    assert.ok(!refused("git push -u origin fix/total-rounding"));
+    assert.ok(!refused("git push origin origin/main:refs/heads/release/2027-01-11"));
+    assert.ok(!refused("git push origin release-2027-01-04"));
+    assert.ok(!refused("gh pr view 12 --json body"));
+    assert.ok(!refused("gh api repos/o/r/pulls/12"));
+  });
+
+  test("runs the body check on gh pr create", () => {
+    const body = join(work, "hook-body.md");
+    writeFileSync(body, GOOD_BODY);
+    assert.equal(judge(`gh pr create --base release/2027-01-04 --title "Fix total" --body-file ${body}`, app, config), null);
+    writeFileSync(body, "nothing");
+    assert.match(judge(`gh pr create --base release/2027-01-04 --title "Fix total" --body-file ${body}`, app, config), /fails the check/);
+  });
+
+  test("exits 2 with the reason, as Claude Code and Codex expect", () => {
+    const payload = JSON.stringify({ tool_name: "Bash", tool_input: { command: "git push origin main" }, cwd: app });
+    const r = sh(app, process.execPath, ["scripts/harness/hooks/guard-bash.mjs"], { input: payload });
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /REFUSED/);
+  });
+
+  test("the registered hook command finds and runs the hook", () => {
+    const settings = JSON.parse(readFileSync(join(app, ".claude/settings.json"), "utf8"));
+    const command = settings.hooks.PreToolUse[0].hooks[0].command;
+    const payload = JSON.stringify({ tool_name: "Bash", tool_input: { command: "npx jest -u" }, cwd: app });
+    const r = sh(app, "sh", ["-c", command], { input: payload });
+    assert.equal(r.status, 2, r.stderr);
+  });
+
+  test("session start moves a fresh branch onto the release branch", () => {
+    git(app, "add", "-A");
+    git(app, "commit", "-qm", "harness");
+    git(app, "push", "-q", "origin", "main");
+    git(app, "push", "-q", "origin", "main:refs/heads/release/2027-01-11");
+    git(app, "switch", "-q", "-c", "chore/session-branch-test", "origin/main");
+    const other = join(work, "hook", "other");
+    git(join(work, "hook"), "clone", "-q", "-b", "release/2027-01-11", join(work, "hook", "origin.git"), other);
+    writeFileSync(join(other, "r.txt"), "release work\n");
+    git(other, "add", "-A");
+    git(other, "commit", "-qm", "release work");
+    git(other, "push", "-q", "origin", "HEAD:release/2027-01-11");
+    const r = sh(app, process.execPath, ["scripts/harness/hooks/session-start.mjs"], { input: JSON.stringify({ source: "startup", cwd: app }) });
+    assert.equal(r.status, 0, r.stderr);
+    const out = JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
+    assert.match(out, /now starts from release\/2027-01-11/);
+    assert.ok(existsSync(join(app, "r.txt")));
+  });
+});
+
+describe("prove-red and review-still-valid", () => {
+  let app;
+  before(() => {
+    app = makeProject("red");
+    git(app, "add", "-A");
+    git(app, "commit", "-qm", "harness");
+    git(app, "push", "-q", "origin", "main", "main:release/2027-01-04");
+    git(app, "switch", "-q", "-c", "feat/subtract-numbers", "origin/release/2027-01-04");
+    writeFileSync(join(app, "add.mjs"), "export const add = (a, b) => a + b;\nexport const sub = (a, b) => a - b;\n");
+    writeFileSync(join(app, "test/sub.test.mjs"), 'import t from "node:test"; import a from "node:assert"; import { sub } from "../add.mjs"; t("subtracts", () => a.equal(sub(5, 2), 3));\n');
+    git(app, "add", "-A");
+    git(app, "commit", "-qm", "sub");
+  });
+
+  test("a new test is RED on the old code", () => {
+    const r = node(app, "scripts/harness/prove-red.mjs", "test/sub.test.mjs", "--", "node --test test/sub.test.mjs");
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /RED:/);
+  });
+
+  test("a test that passes on the old code is NOT RED", () => {
+    const r = node(app, "scripts/harness/prove-red.mjs", "test/add.test.mjs", "--", "node --test test/add.test.mjs");
+    assert.equal(r.status, 1);
+    assert.match(r.stdout, /NOT RED/);
+  });
+
+  test("a review carries over a merge of the target, not a new commit", () => {
+    const reviewed = git(app, "rev-parse", "HEAD");
+    const other = join(work, "red", "other");
+    git(join(work, "red"), "clone", "-q", "-b", "release/2027-01-04", join(work, "red", "origin.git"), other);
+    writeFileSync(join(other, "elsewhere.txt"), "x\n");
+    git(other, "add", "-A");
+    git(other, "commit", "-qm", "elsewhere");
+    git(other, "push", "-q", "origin", "HEAD:release/2027-01-04");
+    git(app, "fetch", "-q", "origin");
+    git(app, "merge", "-q", "--no-edit", "origin/release/2027-01-04");
+    let r = node(app, "scripts/harness/review-still-valid.mjs", reviewed, "HEAD", "release/2027-01-04");
+    assert.equal(r.stdout.trim(), "review still valid", r.stdout + r.stderr);
+    writeFileSync(join(app, "add.mjs"), "export const add = (a, b) => a + b + 0;\nexport const sub = (a, b) => a - b;\n");
+    git(app, "commit", "-qam", "change after review");
+    r = node(app, "scripts/harness/review-still-valid.mjs", reviewed, "HEAD", "release/2027-01-04");
+    assert.equal(r.status, 1);
+  });
+});

@@ -1,0 +1,69 @@
+---
+name: pull-request
+description: Open a pull request in this repository, from a finished change to `gh pr create`. Runs the PR gate, the review loop, writes the body in the harness format, checks it and opens the pull request. Use whenever work is ready for a pull request, or someone asks to open one or write its body.
+---
+
+# Pull request
+
+`docs/harness/pull-requests.md` is the source of truth for the format and the check. Read it
+once per session before step 5. Each step ends on a criterion: move on only when it holds.
+
+**One commit carries all the proof.** The gate, the review and the merge all name the same head
+commit. Any commit after step 3 sends you back to step 3.
+
+## 1. Target
+
+Run `node scripts/harness/target-branch.mjs --for "$(git branch --show-current)"`. A `hotfix/`
+branch targets the default branch; other work targets what it prints.
+
+**Done when** you can name the target.
+
+## 2. Proof
+
+- Every behaviour change has an end-goal test, proved red with
+  `node scripts/harness/prove-red.mjs` (`docs/harness/testing.md`). Keep both results.
+- A screen change has screenshots (desktop and phone) and a short walkthrough.
+- Every changed or deleted test has a `TEST-CHANGE:` block ready.
+
+**Done when** each thing the issue asked for has a test or a picture that proves it.
+
+## 3. Gate
+
+```bash
+node scripts/harness/gate.mjs pr --catch-up
+```
+
+Commit everything first: the gate records a pass only on a clean tree. Push right after a pass.
+
+**Done when** the gate passed on the head commit, and the head is pushed.
+
+## 4. Review
+
+Run a code review of the branch against its target at a high effort level. For a change to data,
+money or the project's invariants, also run the `change-reviewer` agent (Claude Code) or follow
+`.claude/agents/change-reviewer.md` yourself (Codex). Fix each confirmed important finding and go
+back to step 3. The full loop is in `docs/harness/releases.md`, "The review loop".
+
+**Done when** a review of the head commit has no confirmed important finding.
+
+## 5. Body
+
+Copy `.github/PULL_REQUEST_TEMPLATE.md` to a file outside the repository. Fill in every part.
+Name the head commit in `For commit:` when "Needs <owner>" has boxes. Then:
+
+```bash
+node scripts/harness/pr-check.mjs --body-file <full path>
+```
+
+**Done when** the check passes.
+
+## 6. Open
+
+One command, alone, every value written out:
+
+```bash
+gh pr create --base <target> --title "<title>" --body-file <full path>
+```
+
+Then tell the owner what the pull request does, in their words, and whether it waits for them.
+To merge it, use the `merge` skill.

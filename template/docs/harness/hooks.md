@@ -1,0 +1,56 @@
+# Hooks
+
+Two kinds of hook hold the rules: git hooks, which run for everyone, and agent hooks, which run
+inside Claude Code and Codex before and after the agent's own commands.
+
+## Git hooks
+
+They live in `.githooks/`, tracked in git, and are off until you turn them on once per clone.
+Setup turns them on; `node scripts/harness/worktree-setup.mjs` does it for a new worktree.
+
+```bash
+git config core.hooksPath .githooks
+```
+
+| Hook | Runs | Cost |
+| --- | --- | --- |
+| `pre-commit` | the `gate.preCommit` steps, on the staged files only | seconds |
+| `pre-push` | the branch-name check, then the `gate.prePush` steps. It skips the steps when the PR gate passed on exactly the commit being pushed | seconds |
+
+Nothing heavier goes in a hook. The whole suite is the PR gate's job.
+
+`--no-verify` skips a hook once. A person may use it for a work-in-progress commit on their own
+branch. An agent never does: the agent hook refuses it.
+
+If a push dies on a hook you do not recognise, check every scope:
+
+```bash
+for s in local global system worktree; do printf "%-9s: " "$s"; git config --$s --get core.hooksPath || echo "(unset)"; done
+```
+
+## Agent hooks
+
+The same scripts in `scripts/harness/hooks/` serve both agents. Claude Code registers them in
+`.claude/settings.json`; Codex in `.codex/hooks.json`. Both pass the same JSON on standard
+input, and both stop a command when the hook exits with code 2.
+
+| Event | Script | What it does |
+| --- | --- | --- |
+| Session start | `session-start.mjs` | Moves a fresh session branch onto the target branch, sets up a new worktree, and tells the agent where its work merges. |
+| Before a shell command | `guard-bash.mjs` | Refuses bulk snapshot updates, `--no-verify`, pushes straight to `{{DEFAULT_BRANCH}}` or a release branch, and any `gh pr` command that is not alone. Runs the pull request check on `gh pr create`, `gh pr edit` and `gh pr merge`. |
+| After a file edit | `post-edit.mjs` | Runs the `gate.onEdit` steps on the edited file, when there are any. |
+| Stop | `stop-reminder.mjs` | Prints the acceptance list, so no session ends thinking it is done before the gate ran. |
+
+**They run from the main checkout.** Each hook command finds the repository's main checkout
+(`git rev-parse --git-common-dir`) and runs that copy. So a branch cannot loosen the hooks that
+judge it: a hook change is live only after it merges into `{{DEFAULT_BRANCH}}` and the main
+checkout pulls it.
+
+**Codex asks you to trust them.** Codex runs a project hook only after you review and trust it.
+After setup, and after any change to `.codex/hooks.json`, open Codex in the repository and run
+`/hooks` to trust them.
+
+## Bypassing
+
+Never edit a hook, a check or `harness.config.json` to make your own change pass. A change to
+any of them is High risk and needs {{OWNER}}'s `Read and approve`.

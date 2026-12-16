@@ -1,0 +1,6 @@
+#!/bin/sh
+# Checks the branch name (docs/harness/branch-naming.md), then runs the gate.prePush steps of
+# harness.config.json, unless the PR gate passed on exactly the commits this push sends.
+# Turn on once per clone: git config core.hooksPath .githooks
+node scripts/harness/check-branch-name.mjs || exit 1
+exec node scripts/harness/gate.mjs pre-push
