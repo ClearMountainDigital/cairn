@@ -240,7 +240,7 @@ nothing else.
 **1. Get Cairn.**
 
 ```bash
-git clone https://github.com/<your-account>/cairn.git
+git clone https://github.com/ClearMountainDigital/cairn.git
 ```
 
 **2. Install it into your project.**
