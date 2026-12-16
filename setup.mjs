@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * agent-harness setup — installs the harness into a project, for Claude Code, Codex or both.
+ * Cairn setup — installs the harness into a project, for Claude Code, Codex or both.
  *
  *   node setup.mjs [--target <dir>] [options]
  *
@@ -266,7 +266,7 @@ async function main() {
 
   // 2. harness.config.json: the project's values win; new keys are added.
   const fresh = {
-    $comment: "agent-harness settings. Docs: docs/harness/README.md. A change here is High risk.",
+    $comment: "Cairn settings. Docs: docs/harness/README.md. A change here is High risk.",
     harnessVersion: VERSION,
     project: a.name,
     owner: a.owner,
@@ -356,7 +356,7 @@ async function main() {
 
   // ---------- report ----------
   const list = (title, items) => items.length && process.stdout.write(`\n${title}\n${items.map((i) => `  ${i}`).join("\n")}\n`);
-  process.stdout.write(`\nagent-harness v${VERSION} → ${targetDir}${o.dryRun ? "  (dry run: nothing written)" : ""}\n`);
+  process.stdout.write(`\nCairn v${VERSION} → ${targetDir}${o.dryRun ? "  (dry run: nothing written)" : ""}\n`);
   process.stdout.write(`Project ${a.name} · owner ${a.owner} · ${a.flow} flow · default branch ${a.defaultBranch} · agents ${[...a.agents].join(", ")} · stack ${detected.stack}\n`);
   list("Written:", report.written);
   list("Updated:", report.updated);
@@ -367,7 +367,7 @@ Next:
   2. Fill in "Project facts" in AGENTS.md, the words in CONTEXT.md, and the invariants in
      .claude/agents/change-reviewer.md.
   3. Run the PR gate once: node scripts/harness/gate.mjs pr
-  4. Commit the harness on its own branch: git switch -c chore/install-agent-harness${
+  4. Commit the harness on its own branch: git switch -c chore/install-cairn${
     a.agents.has("codex") ? "\n  5. Codex: open Codex in this folder and run /hooks to trust the project hooks." : ""
   }${a.flow === "release" ? `\n  ${a.agents.has("codex") ? 6 : 5}. Open the first release branch (docs/harness/releases.md, "Open a release branch").` : ""}
 `);

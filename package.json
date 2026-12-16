@@ -1,10 +1,10 @@
 {
-  "name": "agent-harness",
+  "name": "cairn",
   "version": "1.0.0",
   "description": "Rules, gates, hooks and skills for agent-driven development, for Claude Code and Codex.",
   "type": "module",
   "private": true,
-  "bin": { "agent-harness": "./setup.mjs" },
+  "bin": { "cairn": "./setup.mjs" },
   "engines": { "node": ">=18.17" },
   "scripts": {
     "setup": "node setup.mjs",
