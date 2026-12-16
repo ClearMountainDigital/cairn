@@ -21,14 +21,16 @@ reads are in `harness.config.json`.
 1. **Branch names.** Every branch and worktree name follows `docs/harness/branch-naming.md`.
    Before you create a branch, run `node scripts/harness/check-branch-name.mjs <name>`, and
    create it only when the check passes. Never rename, weaken or bypass the check.
-2. **Worktrees.** Name a worktree folder exactly the branch slug (the part after the prefix).
-   Never create one in `/tmp`. Run `node scripts/harness/worktree-setup.mjs` in a new worktree.
+2. **Before editing.** Run `node scripts/harness/workspace.mjs status`. Continue existing
+   edits only when they belong to this task. For new work, run
+   `node scripts/harness/workspace.mjs start <prefix/slug>` and use its reported path for edits
+   and checks. See [worktrees](docs/harness/branch-naming.md#worktrees) for native worktree setup.
 <!-- flow:release -->
-3. **Where work goes.** Work goes into the release branch, not `{{DEFAULT_BRANCH}}`
-   (`docs/harness/releases.md`). `node scripts/harness/target-branch.mjs` prints its name.
-   - Start every branch from it, and open every pull request against it.
-   - Only a `hotfix/` branch starts from `{{DEFAULT_BRANCH}}` and targets `{{DEFAULT_BRANCH}}`.
-     After a hotfix merges, open a pull request from `{{DEFAULT_BRANCH}}` into the release branch.
+3. **Where work goes.** Use the target reported by `workspace.mjs start` for the pull request.
+   Ordinary work targets the current release branch, or `{{DEFAULT_BRANCH}}` when no release
+   branch exists. A `hotfix/` branch targets `{{DEFAULT_BRANCH}}`. After a hotfix merges,
+   open a pull request from `{{DEFAULT_BRANCH}}` into the release branch if one exists.
+   See [releases](docs/harness/releases.md#the-release-branch).
    - Bring a branch up to date by merging the branch it merges into. Never merge
      `{{DEFAULT_BRANCH}}` into a branch that targets the release branch.
 <!-- /flow:release -->

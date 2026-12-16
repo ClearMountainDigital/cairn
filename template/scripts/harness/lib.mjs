@@ -129,6 +129,36 @@ export function currentBranch(cwd = process.cwd()) {
   return git(["symbolic-ref", "--quiet", "--short", "HEAD"], { cwd }) ?? "";
 }
 
+/** Use the remote target when present, and the local branch for local-only projects. */
+export function resolveTargetRef(target, cwd = process.cwd()) {
+  return git(["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${target}^{commit}`], { cwd })
+    ? `origin/${target}`
+    : target;
+}
+
+export const workspaceStart = "node scripts/harness/workspace.mjs start <prefix/slug>";
+
+/** Describe the checkout without assuming who owns its edits or commits. */
+export function workspaceAdvice(cwd, config) {
+  const branch = currentBranch(cwd);
+  const target = targetFor(branch, config, cwd);
+  const ref = resolveTargetRef(target, cwd);
+  const changes = git(["--no-optional-locks", "status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=none"], { cwd });
+  const head = git(["rev-parse", "--verify", "HEAD"], { cwd });
+  if (!head) return "This repository has no first commit. Use the initial checkout for setup.";
+
+  const notes = [`Current checkout: ${cwd}. Branch: ${branch || "(detached)"}. Target from local Git refs: ${target}.`];
+  if (changes === null) notes.push("Git could not determine whether the checkout has uncommitted changes.");
+  else if (changes) notes.push("This checkout has uncommitted changes. Continue only when they belong to the same task.");
+  const protectedBranch = branch === config.defaultBranch || isReleaseBranch(branch);
+  if (branch && !protectedBranch && git(["merge-base", "--is-ancestor", head, ref], { cwd }) !== null) {
+    notes.push(`This branch's commits are already part of ${target}. It may be a fresh branch or a completed branch.`);
+  }
+  notes.push(`For a new independent task, use ${workspaceStart} and use its reported path for edits and checks.`);
+  if (protectedBranch) notes.push("Start independent work on a task branch before editing.");
+  return notes.join("\n");
+}
+
 /** Every file changed since base, committed or not. A rename counts as both paths. */
 export function changedFiles(base, cwd = process.cwd()) {
   const tracked = base

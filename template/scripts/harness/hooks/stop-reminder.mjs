@@ -8,7 +8,10 @@ try {
   readFileSync(0);
 } catch {}
 process.stderr.write(`────────────────────────────────────────────────────────────
-ACCEPTANCE — docs/harness/releases.md. Nothing is done until the gate passes.
+ACCEPTANCE — docs/harness/releases.md
+
+  If the task calls for a pull request, report its GitHub URL when it opens.
+  If the work is still local, say so and give the specific blocker.
 
   node scripts/harness/gate.mjs pr --catch-up   (before every pull request)
 

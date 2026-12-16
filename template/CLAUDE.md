@@ -14,6 +14,7 @@ part holds only what is true for Claude Code alone.
   `.agents/skills/`.
 - The reviewer agents are in `.claude/agents/`: `change-reviewer` (the project's invariants) and
   `test-steward` (the `TEST-CHANGE` codes). Use them beside the code review, never instead of it.
-- Create a worktree with `git worktree add -b <branch> .claude/worktrees/<slug> origin/<target>`,
-  then enter it by path.
+- Claude Code can create and enter a worktree with `--worktree` or `EnterWorktree`. Use the
+  [shared workspace commands](docs/harness/branch-naming.md#worktrees) to check that worktree
+  and start the task branch.
 <!-- harness:end -->
