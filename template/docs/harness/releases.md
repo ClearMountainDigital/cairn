@@ -44,8 +44,8 @@ The gate requires at least one check to run.
 release tag is pushed or the workflow is dispatched.
 
 <!-- flow:release -->
-Merging a release branch into the default branch also tags the merge and dispatches **verify**
-at that tag. See [Tags](#tags).
+Merging a release branch into the default branch also tags the merge, verifies that tag,
+and publishes a GitHub Release. See [Tags](#tags).
 <!-- /flow:release -->
 
 <!-- flow:release -->
@@ -177,14 +177,18 @@ gh pr merge <n> --merge --match-head-commit <reviewed commit>
 Use `release-YYYY-MM-DD`, with `-2` for a second release that day.
 
 <!-- flow:release -->
-**Tag release merge** runs when a release pull request from this repository merges into
+**Publish release merge** runs when a release pull request from this repository merges into
 `{{DEFAULT_BRANCH}}`. It converts the branch name into a tag on that pull request's merge
-commit. The workflow dispatches **verify** at the tag because a tag push made with GitHub's
+commit. It publishes a GitHub Release with generated notes after **verify** passes on that commit.
+The workflow dispatches **verify** at the tag because a tag push made with GitHub's
 workflow token does not start another push workflow. [GitHub workflow triggers](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)
 
-If tagging or dispatch fails, rerun **Tag release merge**. The workflow reuses an existing tag
-on the same commit and stops if the tag points elsewhere. If verification fails, use the
-hotfix path and release again.
+If tagging, dispatch, or publishing fails, rerun **Publish release merge**. It reuses an
+existing tag on the same commit and a published release on that tag. If verification finds a
+code defect, use the hotfix path and release again. Keep published tags on their original commits.
+
+The date identifies a release cut. If the project declares a software version, maintain that
+version separately from the dated tag.
 <!-- /flow:release -->
 <!-- flow:trunk -->
 Push the tag to start `verify.yml`. If verification fails, fix the problem and release again.
