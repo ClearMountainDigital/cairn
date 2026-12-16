@@ -5,7 +5,7 @@ import { existsSync, lstatSync, mkdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  currentBranch, fetchTargets, git, gitCommonDir, isReleaseBranch, loadConfig,
+  checkoutChanges, currentBranch, fetchTargets, git, gitCommonDir, isReleaseBranch, loadConfig,
   mainCheckout, repoRoot, resolveTargetRef, targetFor, workspaceAdvice,
 } from "./lib.mjs";
 
@@ -41,7 +41,7 @@ function canReuseWorktree(cwd, base) {
   if (!gitDir || gitDir === gitCommonDir(cwd) || (branch && !branch.startsWith("worktree-"))) return false;
   if (["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply", "sequencer", "BISECT_START"]
     .some((name) => existsSync(join(gitDir, name)))) return false;
-  return git(["--no-optional-locks", "status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=none"], { cwd }) === "" &&
+  return checkoutChanges(cwd) === "" &&
     git(["merge-base", "--is-ancestor", "HEAD", base], { cwd }) !== null;
 }
 
@@ -71,7 +71,7 @@ function start(cwd, config, branch, hasOrigin) {
     gitWrite(cwd, ["worktree", "add", "--quiet", "--no-track", "-b", branch, path, base]);
   }
   if (git(["rev-parse", "--verify", "HEAD"], { cwd: path }) !== base || currentBranch(path) !== branch ||
-      git(["--no-optional-locks", "status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=none"], { cwd: path }) !== "") {
+      checkoutChanges(path) !== "") {
     throw new Error(`The task branch was created at ${path}, but the checkout changed during setup. Inspect it before editing.`);
   }
   return { path, branch, target, base, reusedWorktree };
