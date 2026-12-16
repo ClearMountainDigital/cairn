@@ -15,6 +15,7 @@
  *   --ci-runner <label>     GitHub Actions runner (default: ubuntu-24.04)
  *   --update                rewrite the harness's own files from this version; keep the project's
  *   --force                 overwrite every file, the project's own included
+ *   --version               print the installer version and source fingerprint
  *   --dry-run               print what would change, write nothing
  *   --no-package-scripts    do not add npm scripts to package.json
  *   --no-git-hooks          do not set core.hooksPath
@@ -35,14 +36,15 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { detect } from "./lib/detect.mjs";
+import { distributionIdentity, walkFiles } from "./lib/distribution.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TEMPLATE = join(HERE, "template");
-const VERSION = JSON.parse(readFileSync(join(HERE, "package.json"), "utf8")).version;
+const { version: VERSION, revision: REVISION } = distributionIdentity(HERE);
 
 // The harness owns these: --update rewrites them. Every other file is the project's own.
 const HARNESS_OWNED = [
@@ -96,6 +98,7 @@ function parseArgs(argv) {
     else if (a === "--ci-runner") o.ciRunner = next();
     else if (a === "--update") o.update = true;
     else if (a === "--force") o.force = true;
+    else if (a === "--version" || a === "-V") o.version = true;
     else if (a === "--dry-run") o.dryRun = true;
     else if (a === "--no-package-scripts") o.packageScripts = false;
     else if (a === "--no-git-hooks") o.gitHooks = false;
@@ -180,13 +183,6 @@ export function mergeBlock(existing, rendered) {
   return `${existing.replace(/\s*$/, "")}\n\n${block}\n`;
 }
 
-function walk(dir, base = dir) {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((d) => {
-    const p = join(dir, d.name);
-    return d.isDirectory() ? walk(p, base) : [relative(base, p)];
-  });
-}
-
 // ---------- hook registration ----------
 
 /** A hook command that runs the main checkout's copy of a hook, else this checkout's. */
@@ -227,6 +223,10 @@ export function mergeHooks(settings, hooks) {
 
 async function main() {
   const o = parseArgs(process.argv.slice(2));
+  if (o.version) {
+    process.stdout.write(`Cairn ${VERSION} (${REVISION})\n`);
+    return;
+  }
   if (o.help) {
     const src = readFileSync(fileURLToPath(import.meta.url), "utf8");
     process.stdout.write(`${src.slice(src.indexOf("/**") + 4, src.indexOf("*/")).replace(/^ \* ?/gm, "")}\n`);
@@ -277,7 +277,7 @@ async function main() {
   }
 
   // 1. Template files.
-  for (const rel of walk(TEMPLATE)) {
+  for (const rel of walkFiles(TEMPLATE)) {
     if (!a.agents.has("claude") && (rel.startsWith(".claude/") || rel === "CLAUDE.md")) continue;
     if (!a.agents.has("codex") && rel.startsWith(".codex/")) continue;
     if (a.flow !== "release" && rel.startsWith(".agents/skills/release/")) continue;
@@ -301,7 +301,6 @@ async function main() {
   // 2. harness.config.json: the project's values win; new keys are added.
   const fresh = {
     $comment: "Cairn settings. Docs: docs/harness/README.md. A change here is High risk.",
-    harnessVersion: VERSION,
     project: a.name,
     owner: a.owner,
     defaultBranch: a.defaultBranch,
@@ -319,10 +318,17 @@ async function main() {
     ownerMergesHeads: [],
     blockSnapshotUpdates: true,
   };
+  const identity = { harnessVersion: VERSION, harnessRevision: REVISION };
   const config = existingConfig
-    ? { ...fresh, ...existingConfig, project: a.name, owner: a.owner, flow: a.flow, defaultBranch: a.defaultBranch, harnessVersion: VERSION }
-    : fresh;
-  if (existingConfig) config.branches = { ...fresh.branches, ...existingConfig.branches };
+    ? { ...fresh, ...existingConfig, project: a.name, owner: a.owner, flow: a.flow, defaultBranch: a.defaultBranch }
+    : { ...fresh, ...identity };
+  if (existingConfig) {
+    config.branches = { ...fresh.branches, ...existingConfig.branches };
+    if (o.update || o.force) Object.assign(config, identity);
+    else if (existingConfig.harnessRevision !== REVISION) {
+      console.warn("This project records a different Cairn build. Use --update to replace its installed harness files.");
+    }
+  }
   const configText = `${JSON.stringify(config, null, 2)}\n`;
   if (!existingConfig) write("harness.config.json", configText);
   else if (readFileSync(configPath, "utf8") !== configText) write("harness.config.json", configText, "updated");

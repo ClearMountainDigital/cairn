@@ -275,7 +275,9 @@ That's it. The next time an agent starts in the project, it reads the rules and 
 active.
 
 **Upgrading later.** When Cairn gets better, run setup again with `--update`. It replaces Cairn's
-own files and preserves your gate commands and installed Verify workflow.
+own files and preserves your gate commands and installed Verify workflow. Compare
+`node cairn/setup.mjs --version` with the version and fingerprint in the project's
+`harness.config.json`.
 
 ```bash
 node cairn/setup.mjs --target path/to/your-project --update
