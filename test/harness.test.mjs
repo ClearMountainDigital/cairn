@@ -139,6 +139,9 @@ describe("setup", () => {
     const workflow = readFileSync(join(dir, ".github/workflows/verify.yml"), "utf8");
     assert.match(workflow, /runs-on: ubuntu-24\.04/);
     assert.match(workflow, /python-version: '3\.9'/);
+    assert.match(workflow, /actions\/checkout@v7/);
+    assert.match(workflow, /actions\/setup-node@v7/);
+    assert.match(workflow, /actions\/setup-python@v7/);
     assert.match(workflow, /run: npm install\n/);
     assert.match(workflow, /playwright install --with-deps chromium/);
 

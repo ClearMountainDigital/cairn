@@ -54,7 +54,7 @@ projects, setup recognizes pytest configuration and conventional unittest files.
 `go vet` and `go test` for Go, and Cargo checks for Rust.
 
 Check `harness.config.json` against the project's real commands. Check the runner and runtime
-versions in `.github/workflows/verify.yml`. If a project already has GitHub workflows, reconcile
+versions in `.github/workflows/verify.yml`. The GitHub actions use Node.js 24 internally. The workflow's Node and Python inputs choose the versions used by your checks. If a project already has GitHub workflows, reconcile
 their triggers and tool setup before relying on hosted checks. Verify any extra services, browser
 engines, or package managers your project needs. Existing hook directories remain active. Add
 Cairn to those hooks or switch to `.githooks` after reviewing them.
