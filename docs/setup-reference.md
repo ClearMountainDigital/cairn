@@ -39,6 +39,7 @@ node /path/to/cairn/setup.mjs --target /path/to/project --owner Chris --flow rel
 | `--flow release\|trunk` | Release branch per week, or straight to the default branch. |
 | `--python-version 3.9` | Python version in a new Verify workflow. Default is 3.12. |
 | `--ci-runner ubuntu-24.04` | Runner label in a new Verify workflow. Default is `ubuntu-24.04`. |
+| `--version` | Print the installer version and a SHA-256 fingerprint of its source files. |
 | `--update` | Upgrade a project: rewrite the harness's own files, keep the project's. |
 | `--force` | Overwrite every file, the project's own included. |
 | `--dry-run` | Print what would change. |
@@ -85,6 +86,22 @@ It rewrites `scripts/harness/`, `.githooks/`, `.agents/skills/`, `docs/harness/`
 `decisions.md` or `lessons.md`), and the pull request template. It replaces the marked block in `AGENTS.md` and `CLAUDE.md`.
 It preserves the existing Verify workflow and project gate commands. Edit the runner and
 dependency setup in that workflow when upgrading a project's tools.
+
+Compare `node setup.mjs --version` with `harnessVersion` and `harnessRevision` in the
+project's `harness.config.json`. The fingerprint identifies the installer and templates used
+for setup or upgrade. A regular setup rerun preserves a previously recorded identity. Projects
+installed before Cairn 1.1.0 gain a fingerprint on their next upgrade.
+
+## Version Cairn
+
+Update the version in `package.json` in the same pull request as changes to the installer,
+its library, or its templates. Use a patch for fixes, a minor version for compatible features,
+and a major version for breaking changes. Documentation and tests outside the distribution
+can change independently.
+
+Run `npm run check:version -- origin/main` after committing. GitHub checks the version on
+pull requests and pushes to `main`.
+
 
 ## More
 
