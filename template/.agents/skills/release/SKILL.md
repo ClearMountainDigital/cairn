@@ -1,6 +1,6 @@
 ---
 name: release
-description: Prepare and ship a release of this project. Runs the release gate on the release branch, reviews the whole release, writes a release report with every failure and its fix, waits for the owner's approval, then opens the release pull request, tags it and opens the next release branch. Use when someone asks to cut, check, ship or tag a release, or asks whether the release branch is ready.
+description: Prepare and ship a release of this project. Runs the release gate on the release branch, reviews the whole release, writes a release report with every failure and its fix, waits for the owner's approval, then opens the release pull request, confirms tagging and verification, and opens the next release branch. Use when someone asks to cut, check, ship or tag a release, or asks whether the release branch is ready.
 ---
 
 # Release
@@ -54,13 +54,9 @@ they accept.
 1. Open the release pull request:
    `gh pr create --base <default> --head <release> --title "Release <date>" --body-file <file>`,
    with a `- [ ] <owner> merges: the release` box. The owner merges it, with a merge commit.
-2. Tag the merge commit and push the tag; it starts `verify.yml`:
-
-   ```bash
-   git fetch origin
-   git tag -a release-<date> origin/<default> -m "<what is in this release>"
-   git push origin release-<date>
-   ```
+2. Wait for **Tag release merge** to create the release tag and start **verify** at that tag.
+   Continue when the tag points to the merge commit and verification passes. For a failed tag
+   or dispatch, see [Tags](../../../docs/harness/releases.md#tags).
 
 3. Open next week's release branch at the default branch:
    `git push origin origin/<default>:refs/heads/release/<date + 7 days>`.
