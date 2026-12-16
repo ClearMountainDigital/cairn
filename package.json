@@ -1,6 +1,6 @@
 {
   "name": "cairn",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Rules, gates, hooks and skills for agent-driven development, for Claude Code and Codex.",
   "type": "module",
   "private": true,
@@ -9,6 +9,7 @@
   "scripts": {
     "setup": "node setup.mjs",
     "test": "node --test test/*.test.mjs",
+    "test:browser": "node --test test/browser/*.test.mjs",
     "check:version": "node scripts/check-version.mjs"
   }
 }

@@ -381,6 +381,7 @@ async function main() {
     const add = {
       "gate:pr": "node scripts/harness/gate.mjs pr --catch-up",
       "gate:release": "node scripts/harness/gate.mjs release",
+      "pr:capture": "node scripts/harness/capture.mjs",
       "pr:check": "node scripts/harness/pr-check.mjs",
       "check-branch-name": "node scripts/harness/check-branch-name.mjs",
       "worktree:setup": "node scripts/harness/worktree-setup.mjs",
