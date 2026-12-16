@@ -41,8 +41,12 @@ It runs the configured checks and lists every failure. File-scoped steps use tra
 The gate requires at least one check to run.
 
 **CI** (`.github/workflows/verify.yml`) runs the release gate on a clean checkout when a
-release tag is pushed, or when someone presses **Run workflow**. Never on a push or a pull
-request.
+release tag is pushed or the workflow is dispatched.
+
+<!-- flow:release -->
+Merging a release branch into the default branch also tags the merge and dispatches **verify**
+at that tag. See [Tags](#tags).
+<!-- /flow:release -->
 
 <!-- flow:release -->
 ## The release branch
@@ -170,8 +174,21 @@ gh pr merge <n> --merge --match-head-commit <reviewed commit>
 
 ## Tags
 
-`release-YYYY-MM-DD`, with `-2` for a second release that day. A tag says which day's code is
-live. Pushing one starts `verify.yml`. If it turns red, fix it with a hotfix and release again.
+Use `release-YYYY-MM-DD`, with `-2` for a second release that day.
+
+<!-- flow:release -->
+**Tag release merge** runs when a release pull request from this repository merges into
+`{{DEFAULT_BRANCH}}`. It converts the branch name into a tag on that pull request's merge
+commit. The workflow dispatches **verify** at the tag because a tag push made with GitHub's
+workflow token does not start another push workflow. [GitHub workflow triggers](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)
+
+If tagging or dispatch fails, rerun **Tag release merge**. The workflow reuses an existing tag
+on the same commit and stops if the tag points elsewhere. If verification fails, use the
+hotfix path and release again.
+<!-- /flow:release -->
+<!-- flow:trunk -->
+Push the tag to start `verify.yml`. If verification fails, fix the problem and release again.
+<!-- /flow:trunk -->
 
 ## Paid reviews
 

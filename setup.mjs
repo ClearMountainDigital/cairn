@@ -280,7 +280,7 @@ async function main() {
   for (const rel of walkFiles(TEMPLATE)) {
     if (!a.agents.has("claude") && (rel.startsWith(".claude/") || rel === "CLAUDE.md")) continue;
     if (!a.agents.has("codex") && rel.startsWith(".codex/")) continue;
-    if (a.flow !== "release" && rel.startsWith(".agents/skills/release/")) continue;
+    if (a.flow !== "release" && (rel.startsWith(".agents/skills/release/") || rel === ".github/workflows/release-tag.yml")) continue;
     const content = render(readFileSync(join(TEMPLATE, rel), "utf8"), vars, a.flow);
     const dest = join(targetDir, rel);
     const exists = existsSync(dest);
