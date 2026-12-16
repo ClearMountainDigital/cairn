@@ -21,15 +21,19 @@ node scripts/harness/gate.mjs pr --catch-up
 ```
 
 1. It fetches from `origin` before choosing the target branch. It stops when the branch lacks
-   the newest available target, or merges the target first with `--catch-up`. A project without
-   a remote can use its local target branch, or run checks on its files before the first commit.
+   the newest available target, or merges the target first with `--catch-up` on a clean task
+   branch with its own commits. If a checkout also contains work from another task, use the
+   [workspace command](branch-naming.md#worktrees) to preserve those edits. A project without a
+   remote can use its local target branch or run checks before the first commit.
 2. It lists the files the branch changed since it left the target, committed or not.
 3. It runs each step in `gate.pr`. A step with `when` runs only when a changed file matches one
    of its patterns. `{files}` in a step's command becomes the changed files that match its
    `files` pattern.
 4. It stops at the first failing step.
-5. A pass on a clean tree after a successful fetch records the commit in `.git/harness/gate-pass`.
-   The pre-push hook skips its own steps for a push of exactly that commit.
+5. A pass on a clean task commit with changes to propose, after a successful fetch, records
+   the commit in `.git/harness/gate-pass`. The pre-push hook skips its own steps for a push of
+   exactly that commit. A pass on uncommitted work reports a local result. Run the gate again
+   on the clean task commit before opening a pull request.
 
 **The release gate** runs every check the project has, on the release candidate:
 

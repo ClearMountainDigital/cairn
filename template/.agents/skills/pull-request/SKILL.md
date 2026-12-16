@@ -16,7 +16,13 @@ commit. Any commit after step 3 sends you back to step 3.
 Run `node scripts/harness/target-branch.mjs --for "$(git branch --show-current)"`. A `hotfix/`
 branch targets the default branch; other work targets what it prints.
 
-**Done when** you can name the target.
+If this checkout also holds unrelated work, move the task to an
+[isolated workspace](../../../docs/harness/branch-naming.md#worktrees) and check its diff
+against the target. Carry over only the task changes and verify any claims that depend on
+unpublished work.
+
+**Done when** you can name the target and every changed file on the task branch belongs to
+the requested work.
 
 ## 2. Proof
 
@@ -33,7 +39,8 @@ branch targets the default branch; other work targets what it prints.
 node scripts/harness/gate.mjs pr --catch-up
 ```
 
-Commit everything first: the gate records a pass only on a clean tree. Push right after a pass.
+Commit only the task's files. Run the gate on a clean checkout of that commit. Push after the
+gate records the pass.
 
 **Done when** the gate passed on the head commit, and the head is pushed.
 
@@ -65,5 +72,6 @@ One command, alone, every value written out:
 gh pr create --base <target> --title "<title>" --body-file <full path>
 ```
 
-Then tell the owner what the pull request does, in their words, and whether it waits for them.
-To merge it, use the `merge` skill.
+**Done when** GitHub returns a pull request URL for the task branch and target. Give the owner
+that URL, what the pull request does, and whether it waits for them. To merge it, use the
+`merge` skill.
