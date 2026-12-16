@@ -22,7 +22,7 @@ out. This page says what came across, what changed, and what stayed behind.
 | The bulk-snapshot refusal hook | `guard-bash.mjs` |
 | The acceptance block at Stop | `stop-reminder.mjs` |
 | Lint and typecheck after each edit (`check-edit.sh`) | `post-edit.mjs` with `gate.onEdit` (off by default: it is slow on a large project) |
-| The SessionStart hook that moves a fresh branch onto the release branch | `session-start.mjs` |
+| The SessionStart hook | `session-start.mjs` reports the workspace and target. Use `workspace.mjs start` to start from that target. |
 | `worktree-setup.mjs`: hooks, `.env`, cloned `node_modules` | the same |
 | Hooks run from the main checkout | the same |
 | `change-reviewer` and `test-steward` agents | the same, with the Makers Manager invariants replaced by a template |

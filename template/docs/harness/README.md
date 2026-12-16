@@ -27,7 +27,9 @@ Cairn ({{HARNESS_VERSION}}). The settings are in `harness.config.json`.
 | `node scripts/harness/pr-check.mjs --pr <n> --merge` | Checks a merge |
 | `node scripts/harness/prove-red.mjs <tests> -- <cmd>` | Runs new tests against the old code |
 | `node scripts/harness/review-still-valid.mjs <reviewed> <head> <target>` | Says whether a review carries over |
-| `node scripts/harness/worktree-setup.mjs` | Sets up a new worktree |
+| `node scripts/harness/workspace.mjs status` | Checks the current checkout before edits |
+| `node scripts/harness/workspace.mjs start <prefix/slug>` | Starts a task from its target and reports the [worktree to use](branch-naming.md#worktrees) |
+| `node scripts/harness/worktree-setup.mjs` | Sets up Git hooks and optionally copies workspace files and dependencies |
 
 ## Who enforces what
 

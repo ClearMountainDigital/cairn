@@ -1,5 +1,23 @@
 # How it works
 
+## Workspaces and agent clients
+
+Cairn handles the project's branch naming and release target. The client handles session
+isolation, permissions, directory handoff, and cleanup. Codex can open a managed worktree
+through the [CLI](https://learn.chatgpt.com/docs/cli/reference) or the
+[desktop app](https://learn.chatgpt.com/docs/environments/git-worktrees). A desktop worktree
+can start detached and can carry local edits. Claude Code's
+[worktree command](https://code.claude.com/docs/en/worktrees) starts on a `worktree-*` branch
+and normally bases it on the remote default branch. Both clients can set up the workspace
+environment.
+
+Cairn's SessionStart hook reports the current state. The installed
+`workspace.mjs start <prefix/slug>` command starts a task from the project's chosen target. It reuses an eligible
+clean native checkout, or creates an isolated worktree from the target when the current
+checkout carries other work. Use the path it returns for the rest of the task.
+If a project keeps its agent settings outside Git, follow the client's setup and trust process
+for fresh worktree sessions. [Workspace commands](../template/docs/harness/branch-naming.md#worktrees)
+
 ## The idea
 
 Agents write and merge most of the code. The owner reads much of it after it merged. So the
@@ -33,9 +51,10 @@ scripts/harness/
   pr-check.mjs                 the body format and the merge rules
   prove-red.mjs                runs new tests against the old code
   review-still-valid.mjs       says whether a review carries over a merge of the target
-  worktree-setup.mjs           git hooks, .env and packages in a new worktree
+  workspace.mjs                checks the checkout and starts an isolated task on request
+  worktree-setup.mjs           explicit setup of git hooks, .env and packages
   hooks/
-    session-start.mjs          moves a fresh branch onto the target; says where work goes
+    session-start.mjs          reports workspace state and target without changing the checkout
     guard-bash.mjs             refuses forbidden shell commands; runs pr-check on gh pr
     post-edit.mjs              runs gate.onEdit on edited files
     stop-reminder.mjs          the acceptance list

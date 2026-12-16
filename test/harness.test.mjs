@@ -117,7 +117,8 @@ describe("setup", () => {
       assert.ok(existsSync(join(app, f)), f);
     }
     const agents = readFileSync(join(app, "AGENTS.md"), "utf8");
-    assert.match(agents, /Work goes into the release branch/);
+    assert.match(agents, /Ordinary work targets the current release branch, or `main` when no release/);
+    assert.match(agents, /workspace\.mjs status/);
     assert.doesNotMatch(agents, /flow:|\{\{[A-Z_]+\}\}/);
     assert.equal(git(app, "config", "core.hooksPath"), ".githooks");
     const pkg = JSON.parse(readFileSync(join(app, "package.json"), "utf8"));
@@ -567,23 +568,192 @@ describe("agent hook", () => {
     assert.equal(r.status, 2, r.stderr);
   });
 
-  test("session start moves a fresh branch onto the release branch", () => {
+});
+
+describe("starting work", () => {
+  function setupWorkspace(name, flow = "release") {
+    const app = makeProject(name, { flow });
     git(app, "add", "-A");
-    git(app, "commit", "-qm", "harness");
+    git(app, "commit", "-qm", "install Cairn");
     git(app, "push", "-q", "origin", "main");
-    git(app, "push", "-q", "origin", "main:refs/heads/release/2027-01-11");
-    git(app, "switch", "-q", "-c", "chore/session-branch-test", "origin/main");
-    const other = join(work, "hook", "other");
-    git(join(work, "hook"), "clone", "-q", "-b", "release/2027-01-11", join(work, "hook", "origin.git"), other);
-    writeFileSync(join(other, "r.txt"), "release work\n");
-    git(other, "add", "-A");
-    git(other, "commit", "-qm", "release work");
-    git(other, "push", "-q", "origin", "HEAD:release/2027-01-11");
-    const r = sh(app, process.execPath, ["scripts/harness/hooks/session-start.mjs"], { input: JSON.stringify({ source: "startup", cwd: app }) });
+    if (flow === "release") {
+      git(app, "push", "-q", "origin", "main:refs/heads/release/2027-01-04");
+      git(app, "switch", "-q", "-c", "release/2027-01-11");
+      writeFileSync(join(app, "release-notes.md"), "# Next release\n");
+      git(app, "add", "release-notes.md");
+      git(app, "commit", "-qm", "advance the release");
+      git(app, "push", "-q", "origin", "release/2027-01-11");
+      git(app, "switch", "-q", "main");
+    }
+    return app;
+  }
+
+  function startup(app, cwd = app) {
+    const r = sh(app, process.execPath, ["scripts/harness/hooks/session-start.mjs"], {
+      input: JSON.stringify({ source: "startup", cwd }),
+    });
     assert.equal(r.status, 0, r.stderr);
-    const out = JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
-    assert.match(out, /now starts from release\/2027-01-11/);
-    assert.ok(existsSync(join(app, "r.txt")));
+    return JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
+  }
+
+  function start(app, branch) {
+    const r = node(app, "scripts/harness/workspace.mjs", "start", branch);
+    assert.equal(r.status, 0, r.stderr + r.stdout);
+    return JSON.parse(r.stdout);
+  }
+
+  test("startup and PR gate send fresh work away from a dirty branch already in main", () => {
+    const app = setupWorkspace("dirty-start", "trunk");
+    git(app, "switch", "-q", "-c", "chore/previous-change");
+    writeFileSync(join(app, "README.md"), "# Previously merged\n");
+    git(app, "add", "README.md");
+    git(app, "commit", "-qm", "previous task");
+    const original = git(app, "rev-parse", "HEAD");
+    git(app, "switch", "-q", "main");
+    git(app, "merge", "-q", "--ff-only", "chore/previous-change");
+    git(app, "commit", "--allow-empty", "-qm", "advance main");
+    git(app, "push", "-q", "origin", "main");
+    git(app, "switch", "-q", "chore/previous-change");
+    writeFileSync(join(app, "README.md"), "# Someone else's new edit\n");
+    git(app, "add", "README.md");
+    writeFileSync(join(app, "README.md"), "# Someone else's unstaged edit\n");
+    writeFileSync(join(app, "local.txt"), "untracked notes\n");
+    const pending = git(app, "status", "--porcelain");
+
+    const advice = startup(app);
+    assert.match(advice, /uncommitted changes/);
+    assert.match(advice, /already part of main/);
+    assert.match(advice, /workspace\.mjs start/);
+    assert.doesNotMatch(advice, /Open its pull request/);
+
+    const gate = node(app, "scripts/harness/gate.mjs", "pr", "--catch-up");
+    assert.equal(gate.status, 1, gate.stdout + gate.stderr);
+    assert.match(gate.stderr, /workspace\.mjs start/);
+    assert.doesNotMatch(gate.stderr, /Commit first/);
+
+    const workspace = start(app, "docs/readme-refresh");
+    assert.equal(workspace.target, "main");
+    assert.equal(workspace.reusedWorktree, false);
+    assert.equal(git(workspace.path, "branch", "--show-current"), "docs/readme-refresh");
+    assert.equal(git(workspace.path, "rev-parse", "HEAD"), git(app, "rev-parse", "origin/main"));
+    assert.equal(readFileSync(join(workspace.path, "README.md"), "utf8"), "# Previously merged\n");
+    assert.equal(existsSync(join(workspace.path, "local.txt")), false);
+    assert.equal(git(app, "rev-parse", "HEAD"), original);
+    assert.equal(git(app, "status", "--porcelain"), pending);
+    assert.equal(git(app, "show", ":README.md"), "# Someone else's new edit");
+    assert.equal(readFileSync(join(app, "README.md"), "utf8"), "# Someone else's unstaged edit\n");
+  });
+
+  test("startup leaves a clean native worktree alone and explicit start uses the same directory", () => {
+    const app = setupWorkspace("native-worktree");
+    writeFileSync(join(app, ".env"), "EXAMPLE=local-only\n");
+    const initial = git(app, "rev-parse", "HEAD");
+    for (const native of ["detached", "named"]) {
+      const path = join(dirname(app), native);
+      const flags = native === "detached" ? ["--detach"] : ["-b", "worktree-sample"];
+      git(app, "worktree", "add", "-q", ...flags, path, "main");
+      const worktrees = git(app, "worktree", "list");
+      const advice = startup(app, path);
+      assert.match(advice, /workspace\.mjs start/);
+      assert.equal(existsSync(join(path, "release-notes.md")), false);
+      assert.equal(existsSync(join(path, ".env")), false);
+      assert.equal(git(app, "worktree", "list"), worktrees);
+
+      const workspace = start(path, `fix/${native}-workspace`);
+      assert.equal(git(workspace.path, "rev-parse", "--show-toplevel"), git(path, "rev-parse", "--show-toplevel"));
+      assert.equal(workspace.reusedWorktree, true);
+      assert.equal(workspace.target, "release/2027-01-11");
+      assert.equal(git(path, "rev-parse", "HEAD"), git(app, "rev-parse", "origin/release/2027-01-11"));
+      assert.equal(existsSync(join(path, ".env")), false);
+      assert.equal(git(app, "rev-parse", "HEAD"), initial);
+    }
+    assert.equal(git(app, "rev-parse", "worktree-sample"), initial);
+  });
+
+  test("a native worktree with carried edits is preserved and hotfixes start from main", () => {
+    const app = setupWorkspace("carried-edits");
+    const path = join(dirname(app), "native");
+    git(app, "worktree", "add", "-q", "--detach", path, "main");
+    writeFileSync(join(path, "add.mjs"), "// existing Codex work\n");
+    const workspace = start(path, "hotfix/broken-total");
+    assert.equal(workspace.reusedWorktree, false);
+    assert.equal(workspace.target, "main");
+    assert.equal(git(workspace.path, "rev-parse", "HEAD"), git(app, "rev-parse", "origin/main"));
+    assert.equal(readFileSync(join(path, "add.mjs"), "utf8"), "// existing Codex work\n");
+    assert.equal(git(path, "branch", "--show-current"), "");
+  });
+
+  test("a clean native worktree with unique commits is left on its original head", () => {
+    const app = setupWorkspace("native-with-commits");
+    const path = join(dirname(app), "detached");
+    git(app, "worktree", "add", "-q", "--detach", path, "main");
+    git(path, "commit", "--allow-empty", "-qm", "unpublished native commit");
+    const head = git(path, "rev-parse", "HEAD");
+    const workspace = start(path, "docs/independent-notes");
+    assert.equal(workspace.reusedWorktree, false);
+    assert.equal(git(workspace.path, "rev-parse", "HEAD"), git(app, "rev-parse", "origin/release/2027-01-11"));
+    assert.equal(git(path, "rev-parse", "HEAD"), head);
+    assert.equal(git(path, "branch", "--show-current"), "");
+  });
+
+  test("preserves the checkout when the requested name exists remotely or the target is unreachable", () => {
+    const app = setupWorkspace("start-collisions", "trunk");
+    git(app, "push", "-q", "origin", "main:refs/heads/docs/existing-task");
+    const worktrees = git(app, "worktree", "list");
+    const nameCheck = node(app, "scripts/harness/workspace.mjs", "start", "docs/existing-task");
+    assert.equal(nameCheck.status, 1);
+    assert.match(nameCheck.stderr, /already exists on origin/);
+    git(app, "remote", "set-url", "origin", join(dirname(app), "missing.git"));
+    const status = node(app, "scripts/harness/workspace.mjs", "status");
+    assert.equal(status.status, 0, status.stderr);
+    assert.match(status.stdout, /Target from local Git refs: main/);
+    const offline = node(app, "scripts/harness/workspace.mjs", "start", "docs/offline-task");
+    assert.equal(offline.status, 1);
+    assert.match(offline.stderr, /Could not refresh origin/);
+    assert.equal(git(app, "worktree", "list"), worktrees);
+    assert.equal(git(app, "branch", "--list", "docs/*"), "");
+  });
+
+  test("an ignored worktree directory keeps a fallback inside the project", () => {
+    const app = setupWorkspace("local-worktree-root", "trunk");
+    git(app, "remote", "remove", "origin");
+    writeFileSync(join(app, ".git/info/exclude"), "\n/.worktrees/\n");
+    const workspace = start(app, "docs/local-workspace");
+    assert.equal(workspace.target, "main");
+    assert.equal(git(workspace.path, "rev-parse", "--show-toplevel"), join(git(app, "rev-parse", "--show-toplevel"), ".worktrees", "local-workspace"));
+    assert.equal(git(app, "status", "--porcelain"), "");
+  });
+
+  test("a clean branch with no changes to propose never gets push guidance", () => {
+    const app = setupWorkspace("empty-pr-gate", "trunk");
+    git(app, "switch", "-q", "-c", "docs/already-merged");
+    const r = node(app, "scripts/harness/gate.mjs", "pr", "--catch-up");
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /no changes to propose against main/);
+    assert.doesNotMatch(r.stdout, /Push now/);
+  });
+
+  test("--catch-up leaves an already-merged branch at its original commit", () => {
+    const app = setupWorkspace("merged-pr-gate", "trunk");
+    const original = git(app, "rev-parse", "HEAD");
+    git(app, "branch", "chore/previous-task");
+    git(app, "commit", "--allow-empty", "-qm", "advance main");
+    git(app, "push", "-q", "origin", "main");
+    git(app, "switch", "-q", "chore/previous-task");
+    const r = node(app, "scripts/harness/gate.mjs", "pr", "--catch-up");
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stderr, /no commits outside main/);
+    assert.equal(git(app, "rev-parse", "HEAD"), original);
+  });
+
+  test("a dirty check on the current target reports a local result without inviting a push", () => {
+    const app = setupWorkspace("dirty-local-gate", "trunk");
+    git(app, "switch", "-q", "-c", "fix/example-total");
+    writeFileSync(join(app, "notes.txt"), "untracked work\n");
+    const r = node(app, "scripts/harness/gate.mjs", "pr", "--catch-up");
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /Working-tree checks passed/);
+    assert.doesNotMatch(r.stdout, /Push now/);
   });
 });
 

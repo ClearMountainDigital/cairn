@@ -27,7 +27,9 @@ import {
   loadConfig,
   matchesAny,
   repoRoot,
+  resolveTargetRef,
   targetFor,
+  workspaceStart,
 } from "./lib.mjs";
 
 const [mode = "pr", ...rest] = process.argv.slice(2);
@@ -78,12 +80,7 @@ function runSteps(steps, files, { keepGoing = false, allFiles = false } = {}) {
 
 const clean = () => (git(["status", "--porcelain"]) ?? "x") === "";
 
-function recordPass() {
-  const head = git(["rev-parse", "HEAD"]);
-  if (!head || !clean()) {
-    process.stdout.write("\nThe tree has uncommitted changes, so this pass is not recorded for the pre-push hook.\n");
-    return;
-  }
+function recordPass(head) {
   mkdirSync(join(gitCommonDir(), "harness"), { recursive: true });
   let passes = [];
   try {
@@ -98,8 +95,7 @@ function gatePr() {
   const fetched = hasOrigin && fetchTargets(config);
   const target = process.env.GATE_BASE || targetFor(branch, config);
   process.stdout.write(`Branch ${branch || "(detached)"} merges into ${target}.\n`);
-  const remoteRef = `origin/${target}`;
-  const targetRef = git(["rev-parse", "--verify", "--quiet", `refs/remotes/${remoteRef}^{commit}`]) ? remoteRef : target;
+  const targetRef = resolveTargetRef(target);
   const head = git(["rev-parse", "--verify", "--quiet", "HEAD"]);
   if (!hasOrigin) process.stdout.write(`No origin remote. Using the local ${target} baseline when available.\n`);
   else if (!fetched) process.stdout.write(`Could not fetch origin. Using ${targetRef} as available locally.\n`);
@@ -118,7 +114,18 @@ function gatePr() {
       process.exit(1);
     }
     if (!clean()) {
-      console.error("\n--catch-up needs a clean tree. Commit first.\n");
+      console.error(
+        "\n--catch-up needs a clean checkout. If all changes belong to this task, commit its files and run the gate again.\n" +
+        `For separate work, leave this checkout as it is and run: ${workspaceStart}\n`,
+      );
+      process.exit(1);
+    }
+    if (!branch || branch === target) {
+      console.error(`\nRun --catch-up from the task branch. To start one, run: ${workspaceStart}\n`);
+      process.exit(1);
+    }
+    if (git(["merge-base", "--is-ancestor", head, targetRef]) !== null) {
+      console.error(`\nThis branch has no commits outside ${target}. Start new work with: ${workspaceStart}\n`);
       process.exit(1);
     }
     process.stdout.write(`\nMerging ${targetRef} into ${branch} (--catch-up).\n`);
@@ -129,6 +136,8 @@ function gatePr() {
     }
   }
 
+  const checkedHead = head && git(["rev-parse", "HEAD"]);
+  const cleanBeforeChecks = clean();
   const base = head ? git(["merge-base", targetRef, "HEAD"]) : null;
   const files = changedFiles(base);
   process.stdout.write(`${files.length} ${head ? `changed file(s) since ${targetRef}` : "file(s) in the checkout"}.\n`);
@@ -145,10 +154,22 @@ function gatePr() {
     process.stdout.write("\nPR gate PASSED before the first commit. Run it again after committing.\n");
     return;
   }
-  if (fetched) recordPass();
+  if (!cleanBeforeChecks || !clean() || checkedHead !== git(["rev-parse", "HEAD"]) || branch !== currentBranch()) {
+    process.stdout.write("\nWorking-tree checks passed. A pull request needs a clean, unchanged task commit. Run the gate again on that commit.\n");
+    return;
+  }
+  if (!branch || branch === target) {
+    process.stdout.write("\nWorking-tree checks passed. Run the gate from the task branch before opening its pull request.\n");
+    return;
+  }
+  if (git(["diff", "--quiet", targetRef, checkedHead, "--"]) !== null) {
+    process.stdout.write(`\nWorking-tree checks passed. This branch has no changes to propose against ${target}.\n`);
+    return;
+  }
+  if (fetched) recordPass(checkedHead);
   else process.stdout.write("Offline results are not recorded for the pre-push hook.\n");
   const next = fetched ? `Push now and open the pull request against ${target}.` : "Verify the remote target before opening a pull request.";
-  process.stdout.write(`\nPR gate PASSED on ${git(["rev-parse", "--short", "HEAD"])}. ${next}\n`);
+  process.stdout.write(`\nPR gate PASSED on ${checkedHead.slice(0, 12)}. ${next}\n`);
 }
 
 function gateRelease() {

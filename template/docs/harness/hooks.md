@@ -36,10 +36,14 @@ input, and both stop a command when the hook exits with code 2.
 
 | Event | Script | What it does |
 | --- | --- | --- |
-| Session start | `session-start.mjs` | Moves a fresh session branch onto the target branch, sets up a new worktree, and tells the agent where its work merges. |
+| Session start | `session-start.mjs` | Reports the checkout, pending changes, and target. Points to the explicit workspace commands. |
 | Before a shell command | `guard-bash.mjs` | Refuses bulk snapshot updates, `--no-verify`, pushes straight to `{{DEFAULT_BRANCH}}` or a release branch, and any `gh pr` command that is not alone. Runs the pull request check on `gh pr create`, `gh pr edit` and `gh pr merge`. |
 | After a file edit | `post-edit.mjs` | Runs the `gate.onEdit` steps on the edited file, when there are any. |
 | Stop | `stop-reminder.mjs` | Prints the acceptance list, so no session ends thinking it is done before the gate ran. |
+
+Create or enter worktrees through your client or the explicit
+[workspace commands](branch-naming.md#worktrees). The session hook reports what it finds.
+The client or the explicit setup command handles environment files and packages.
 
 **They run from the main checkout.** Each hook command finds the repository's main checkout
 (`git rev-parse --git-common-dir`) and runs that copy. So a branch cannot loosen the hooks that
