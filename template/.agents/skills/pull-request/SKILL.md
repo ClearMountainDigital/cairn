@@ -22,7 +22,7 @@ branch targets the default branch; other work targets what it prints.
 
 - Every behaviour change has an end-goal test, proved red with
   `node scripts/harness/prove-red.mjs` (`docs/harness/testing.md`). Keep both results.
-- A screen change has screenshots (desktop and phone) and a short walkthrough.
+- For a screen change, use [PR media](../../../docs/harness/pr-media.md) to capture desktop and phone screenshots and a short walkthrough.
 - Every changed or deleted test has a `TEST-CHANGE:` block ready.
 
 **Done when** each thing the issue asked for has a test or a picture that proves it.
