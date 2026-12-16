@@ -2,7 +2,7 @@
 // Run: npm test   (node --test test/)
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -181,10 +181,94 @@ describe("setup", () => {
     mkdirSync(dir);
     git(dir, "init", "-q", "-b", "main");
     git(dir, "config", "core.hooksPath", "my-hooks");
+    const preview = node(dir, SETUP, "--yes", "--dry-run");
+    assert.equal(preview.status, 0, preview.stderr);
+    assert.match(preview.stderr, /Existing Git hooks are active at my-hooks/);
+    assert.ok(!existsSync(join(dir, "AGENTS.md")));
     const install = node(dir, SETUP, "--yes");
     assert.equal(install.status, 0, install.stderr + install.stdout);
     assert.equal(git(dir, "config", "core.hooksPath"), "my-hooks");
     assert.match(install.stderr, /Existing Git hooks are active at my-hooks/);
+    assert.equal(preview.stdout.replace("  (dry run: nothing written)", ""), install.stdout);
+    assert.equal(preview.stderr, install.stderr);
+  });
+
+  test("a fresh preview includes Git initialization and hook registration without writing", () => {
+    const dir = join(work, "fresh-preview");
+    mkdirSync(dir);
+    const preview = node(dir, SETUP, "--yes", "--dry-run");
+    assert.equal(preview.status, 0, preview.stderr);
+    assert.match(preview.stdout, /\(git init\)/);
+    assert.match(preview.stdout, /\(set core\.hooksPath to \.githooks\)/);
+    for (const file of [".git", ".githooks", ".claude/skills", "AGENTS.md", "harness.config.json"]) {
+      assert.ok(!existsSync(join(dir, file)), file);
+    }
+    const install = node(dir, SETUP, "--yes");
+    assert.equal(install.status, 0, install.stderr);
+    assert.equal(preview.stdout.replace("  (dry run: nothing written)", ""), install.stdout);
+    assert.equal(git(dir, "config", "--local", "core.hooksPath"), ".githooks");
+  });
+
+  test("invalid hook settings stop setup before any writes", () => {
+    const dir = join(work, "invalid-hook-settings");
+    mkdirSync(join(dir, ".codex"), { recursive: true });
+    const settings = join(dir, ".codex/hooks.json");
+    for (const invalid of ["{invalid", '{"hooks": 1}']) {
+      writeFileSync(settings, invalid);
+      for (const flags of [["--dry-run"], []]) {
+        const result = node(dir, SETUP, "--yes", ...flags);
+        assert.equal(result.status, 1, result.stderr);
+        assert.match(result.stderr, /\.codex\/hooks\.json/);
+        for (const file of [".git", "AGENTS.md", "harness.config.json", ".claude/settings.json"]) {
+          assert.ok(!existsSync(join(dir, file)), file);
+        }
+        assert.equal(readFileSync(settings, "utf8"), invalid);
+      }
+    }
+    writeFileSync(settings, "{}");
+    const retry = node(dir, SETUP, "--yes");
+    assert.equal(retry.status, 0, retry.stderr);
+    assert.ok(existsSync(join(dir, "harness.config.json")));
+  });
+
+  test("setup previews and preserves active hooks copied from Git templates", () => {
+    const dir = join(work, "project-with-git-template");
+    const template = join(work, "git-template");
+    mkdirSync(dir);
+    mkdirSync(join(template, "hooks"), { recursive: true });
+    writeFileSync(join(template, "hooks/pre-commit"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    const setup = (...flags) => sh(dir, process.execPath, [SETUP, "--yes", ...flags], {
+      env: { ...env, GIT_TEMPLATE_DIR: template },
+    });
+    const preview = setup("--dry-run");
+    assert.equal(preview.status, 0, preview.stderr);
+    assert.match(preview.stderr, /Existing Git hooks are active at \.git\/hooks/);
+    assert.doesNotMatch(preview.stdout, /set core\.hooksPath/);
+    assert.ok(!existsSync(join(dir, ".git")));
+    const install = setup();
+    assert.equal(install.status, 0, install.stderr);
+    assert.equal(install.stderr, preview.stderr);
+    assert.ok(existsSync(join(dir, ".git/hooks/pre-commit")));
+    assert.equal(sh(dir, "git", ["config", "--local", "--get", "core.hooksPath"]).status, 1);
+  });
+
+  test("setup identifies an apply failure and can finish on a rerun", () => {
+    const dir = join(work, "retry-setup");
+    mkdirSync(dir);
+    const rules = join(dir, "AGENTS.md");
+    symlinkSync(join(dir, "missing", "rules.md"), rules);
+    const first = node(dir, SETUP, "--yes");
+    assert.equal(first.status, 1, first.stderr);
+    assert.match(first.stderr, /Could not complete AGENTS\.md/);
+    const installedHook = join(dir, ".githooks/pre-commit");
+    const hook = readFileSync(installedHook, "utf8");
+    assert.ok(!existsSync(join(dir, "harness.config.json")));
+    rmSync(rules);
+    const retry = node(dir, SETUP, "--yes");
+    assert.equal(retry.status, 0, retry.stderr);
+    assert.ok(existsSync(join(dir, "harness.config.json")));
+    assert.equal(readFileSync(installedHook, "utf8"), hook);
+    assert.equal(git(dir, "config", "--local", "core.hooksPath"), ".githooks");
   });
 
   test("setup uses the existing default branch in a local repository", () => {
