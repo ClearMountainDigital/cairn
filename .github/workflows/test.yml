@@ -17,7 +17,14 @@ jobs:
         node: ['18.17.0', '22']
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
+      - name: Check Cairn version
+        if: matrix.node == '22'
+        env:
+          BASE_COMMIT: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: npm run check:version -- "$BASE_COMMIT"
       - run: npm test

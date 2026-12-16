@@ -544,3 +544,64 @@ describe("prove-red and review-still-valid", () => {
     assert.equal(r.status, 1);
   });
 });
+
+describe("distribution versions", () => {
+  test("setup reports the source and updates the installed identity only on upgrade", () => {
+    const app = makeProject("versioned-install", { flow: "trunk" });
+    const reported = node(app, SETUP, "--version");
+    assert.equal(reported.status, 0, reported.stderr);
+    const match = /^Cairn (\d+\.\d+\.\d+) \((sha256:[0-9a-f]{64})\)$/m.exec(reported.stdout);
+    assert.ok(match, reported.stdout);
+    const path = join(app, "harness.config.json");
+    const installed = () => JSON.parse(readFileSync(path, "utf8"));
+    assert.equal(installed().harnessVersion, match[1]);
+    assert.equal(installed().harnessRevision, match[2]);
+    const previous = installed();
+    previous.harnessVersion = "1.0.0";
+    delete previous.harnessRevision;
+    previous.gate.pr = [{ name: "project check", run: "node -e 0" }];
+    writeFileSync(path, JSON.stringify(previous));
+
+    const repeat = node(app, SETUP, "--yes");
+    assert.equal(repeat.status, 0, repeat.stderr);
+    assert.equal(installed().harnessVersion, "1.0.0");
+    assert.equal(installed().harnessRevision, undefined);
+
+    const update = node(app, SETUP, "--yes", "--update");
+    assert.equal(update.status, 0, update.stderr);
+    assert.equal(installed().harnessVersion, match[1]);
+    assert.equal(installed().harnessRevision, match[2]);
+    assert.deepEqual(installed().gate.pr, previous.gate.pr);
+  });
+
+  test("the version check requires a higher version for shipped changes", () => {
+    const project = join(work, "version-check");
+    mkdirSync(join(project, "template"), { recursive: true });
+    git(project, "init", "-q", "-b", "main");
+    const manifest = join(project, "package.json");
+    writeFileSync(manifest, JSON.stringify({ version: "1.0.0" }));
+    const gate = join(project, "template/gate.mjs");
+    writeFileSync(gate, "export {};\n");
+    const commit = () => {
+      git(project, "add", "-A");
+      git(project, "commit", "-qm", "fixture");
+    };
+    commit();
+    const base = git(project, "rev-parse", "HEAD");
+    const check = () => node(project, join(ROOT, "scripts/check-version.mjs"), base);
+
+    writeFileSync(join(project, "README.md"), "# Docs only\n");
+    commit();
+    assert.equal(check().status, 0);
+
+    writeFileSync(gate, "export const fixed = true;\n");
+    commit();
+    const unchanged = check();
+    assert.equal(unchanged.status, 1);
+    assert.match(unchanged.stderr, /increase.*version/i);
+
+    writeFileSync(manifest, JSON.stringify({ version: "1.0.1" }));
+    commit();
+    assert.equal(check().status, 0);
+  });
+});
