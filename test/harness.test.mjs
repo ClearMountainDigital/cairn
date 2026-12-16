@@ -124,6 +124,97 @@ describe("setup", () => {
     assert.equal(pkg.scripts["gate:pr"], "node scripts/harness/gate.mjs pr --catch-up");
   });
 
+  test("a mixed project can run its existing checks before its first commit", () => {
+    const dir = join(work, "mixed-no-remote");
+    mkdirSync(dir);
+    writeFileSync(join(dir, "app.py"), "print('hello')\n");
+    writeFileSync(join(dir, "package.json"), JSON.stringify({
+      scripts: { check: "node -e 0", "test:browser": "node -e 0" },
+      devDependencies: { playwright: "1.65.1" },
+    }));
+
+    const install = node(dir, SETUP, "--target", dir, "--yes", "--python-version", "3.9");
+    assert.equal(install.status, 0, install.stderr + install.stdout);
+    assert.match(install.stderr, /No origin remote/);
+    const workflow = readFileSync(join(dir, ".github/workflows/verify.yml"), "utf8");
+    assert.match(workflow, /runs-on: ubuntu-24\.04/);
+    assert.match(workflow, /python-version: '3\.9'/);
+    assert.match(workflow, /run: npm install\n/);
+    assert.match(workflow, /playwright install --with-deps chromium/);
+
+    const result = node(dir, "scripts/harness/gate.mjs", "pr", "--catch-up");
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    assert.match(result.stdout, /npm run check/);
+    assert.match(result.stdout, /npm run test:browser/);
+    assert.match(result.stdout, /No commits yet/);
+    assert.ok(!existsSync(join(dir, ".git/harness/gate-pass")));
+
+    git(dir, "add", "-A");
+    git(dir, "commit", "-qm", "baseline");
+    const offline = node(dir, "scripts/harness/gate.mjs", "pr");
+    assert.equal(offline.status, 0, offline.stderr + offline.stdout);
+    assert.match(offline.stdout, /No origin remote.*local main baseline/);
+    assert.ok(!existsSync(join(dir, ".git/harness/gate-pass")));
+  });
+
+  test("a standard library Python project needs neither pip nor pytest", () => {
+    const dir = join(work, "python-standard-library");
+    mkdirSync(join(dir, "tests"), { recursive: true });
+    writeFileSync(join(dir, "tests/test_example.py"), "import unittest\nclass Example(unittest.TestCase):\n    def test_sum(self):\n        self.assertEqual(1 + 1, 2)\n");
+    const install = node(dir, SETUP, "--yes", "--ci-runner", "ubuntu-22.04");
+    assert.equal(install.status, 0, install.stderr + install.stdout);
+    const workflow = readFileSync(join(dir, ".github/workflows/verify.yml"), "utf8");
+    assert.match(workflow, /runs-on: ubuntu-22\.04/);
+    assert.match(workflow, /setup-python/);
+    assert.doesNotMatch(workflow, /pip install|npm install|npm ci/);
+    const result = node(dir, "scripts/harness/gate.mjs", "release");
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    assert.match(result.stderr, /Ran 1 test/);
+  });
+
+  test("setup leaves an existing Git hook path active", () => {
+    const dir = join(work, "existing-git-hooks");
+    mkdirSync(dir);
+    git(dir, "init", "-q", "-b", "main");
+    git(dir, "config", "core.hooksPath", "my-hooks");
+    const install = node(dir, SETUP, "--yes");
+    assert.equal(install.status, 0, install.stderr + install.stdout);
+    assert.equal(git(dir, "config", "core.hooksPath"), "my-hooks");
+    assert.match(install.stderr, /Existing Git hooks are active at my-hooks/);
+  });
+
+  test("setup uses the existing default branch in a local repository", () => {
+    const dir = join(work, "local-default");
+    mkdirSync(dir);
+    git(dir, "init", "-q", "-b", "develop");
+    const install = node(dir, SETUP, "--yes");
+    assert.equal(install.status, 0, install.stderr + install.stdout);
+    assert.equal(JSON.parse(readFileSync(join(dir, "harness.config.json"), "utf8")).defaultBranch, "develop");
+  });
+
+  test("setup in a subdirectory leaves the enclosing checkout alone", () => {
+    const dir = join(work, "enclosing");
+    const child = join(dir, "packages", "app");
+    mkdirSync(child, { recursive: true });
+    git(dir, "init", "-q", "-b", "main");
+    const install = node(child, SETUP, "--yes");
+    assert.equal(install.status, 1, install.stderr + install.stdout);
+    assert.match(install.stderr, /run setup at the checkout root/i);
+    assert.equal(sh(dir, "git", ["config", "--get", "core.hooksPath"]).status, 1);
+    assert.ok(!existsSync(join(child, "harness.config.json")));
+  });
+
+  test("upgrading keeps a project's customized verify workflow", () => {
+    const dir = makeProject("custom-workflow", { flow: "trunk" });
+    const path = join(dir, ".github/workflows/verify.yml");
+    const custom = readFileSync(path, "utf8").replace("ubuntu-latest", "ubuntu-22.04")
+      .replace("ubuntu-24.04", "ubuntu-22.04");
+    writeFileSync(path, custom);
+    const update = node(dir, SETUP, "--yes", "--update");
+    assert.equal(update.status, 0, update.stderr + update.stdout);
+    assert.equal(readFileSync(path, "utf8"), custom);
+  });
+
   test("a second run with --update changes nothing", () => {
     const r = node(app, SETUP, "--yes", "--update");
     assert.equal(r.status, 0, r.stderr);
@@ -207,6 +298,55 @@ describe("branches and the gate", () => {
     const go = node(app, "scripts/harness/gate.mjs", "pr", "--catch-up");
     assert.equal(go.status, 0, go.stdout + go.stderr);
     assert.ok(existsSync(join(app, "notes.txt")));
+  });
+
+  test("the first gate fetches a release branch before choosing its base", () => {
+    const project = makeProject("fresh-release", { flow: "trunk" });
+    git(project, "switch", "-qc", "fix/use-first-release");
+    git(project, "add", "-A");
+    git(project, "commit", "-qm", "install");
+    const path = join(project, "harness.config.json");
+    const config = JSON.parse(readFileSync(path, "utf8"));
+    config.flow = "release";
+    writeFileSync(path, JSON.stringify(config));
+    git(project, "add", path);
+    git(project, "commit", "-qm", "change flow");
+    const origin = git(project, "remote", "get-url", "origin");
+    git(origin, "branch", "release/2027-01-04", "main");
+    assert.equal(sh(project, "git", ["show-ref", "--verify", "--quiet", "refs/remotes/origin/release/2027-01-04"]).status, 1);
+
+    const result = node(project, "scripts/harness/gate.mjs", "pr");
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    assert.match(result.stdout, /merges into release\/2027-01-04/);
+  });
+
+  test("a release gate with no configured checks fails", () => {
+    const project = makeProject("empty-gates", { flow: "trunk" });
+    const path = join(project, "harness.config.json");
+    const config = JSON.parse(readFileSync(path, "utf8"));
+    config.gate.pr = [];
+    config.gate.release = [];
+    writeFileSync(path, JSON.stringify(config));
+    const result = node(project, "scripts/harness/gate.mjs", "release");
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stderr, /no.*checks/i);
+  });
+
+  test("a release runs file-scoped checks against tracked files", () => {
+    const project = makeProject("release-files", { flow: "trunk" });
+    const path = join(project, "harness.config.json");
+    const config = JSON.parse(readFileSync(path, "utf8"));
+    config.gate.release = [{ name: "file check", run: "printf '%s\\n' {files}", files: "^add[.]mjs$" }];
+    writeFileSync(path, JSON.stringify(config));
+    const result = node(project, "scripts/harness/gate.mjs", "release");
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    assert.match(result.stdout, /^add\.mjs$/m);
+
+    config.gate.release[0].files = "^missing$";
+    writeFileSync(path, JSON.stringify(config));
+    const skipped = node(project, "scripts/harness/gate.mjs", "release");
+    assert.equal(skipped.status, 1, skipped.stdout + skipped.stderr);
+    assert.match(skipped.stderr, /ran no checks/i);
   });
 
   test("a failing step fails the gate", () => {

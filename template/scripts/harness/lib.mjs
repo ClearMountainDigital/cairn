@@ -126,15 +126,16 @@ export function targetFor(branch, config, cwd = process.cwd()) {
 
 /** The current branch name, or "" when detached. */
 export function currentBranch(cwd = process.cwd()) {
-  const name = git(["rev-parse", "--abbrev-ref", "HEAD"], { cwd });
-  return name && name !== "HEAD" ? name : "";
+  return git(["symbolic-ref", "--quiet", "--short", "HEAD"], { cwd }) ?? "";
 }
 
 /** Every file changed since base, committed or not. A rename counts as both paths. */
 export function changedFiles(base, cwd = process.cwd()) {
-  const committed = git(["-c", "core.quotePath=false", "diff", "--name-only", "--no-renames", base], { cwd }) ?? "";
+  const tracked = base
+    ? git(["-c", "core.quotePath=false", "diff", "--name-only", "--no-renames", base, "--"], { cwd })
+    : git(["-c", "core.quotePath=false", "ls-files", "--cached"], { cwd });
   const untracked = git(["-c", "core.quotePath=false", "ls-files", "--others", "--exclude-standard"], { cwd }) ?? "";
-  return [...new Set(`${committed}\n${untracked}`.split("\n").filter(Boolean))];
+  return [...new Set(`${tracked ?? ""}\n${untracked}`.split("\n").filter(Boolean))];
 }
 
 /** Says whether a path is one of the rules files (an entry ending in / is a folder). */
