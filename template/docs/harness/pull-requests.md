@@ -53,6 +53,8 @@ The first line is `Screen change: yes`, or `Screen change: no, <the reason>`. A 
 needs screenshots (desktop and phone width; before and after when the screen existed) and a
 short walkthrough of the end-goal test. Store pictures where a link keeps working after the
 branch is deleted: a commit-pinned URL, or an image host. Every picture has alt text.
+Use the [PR capture command](pr-media.md) to make screenshots, record a walkthrough, and
+save the media in the project's repository.
 
 ### 3. Needs {{OWNER}}
 
