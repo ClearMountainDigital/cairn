@@ -287,6 +287,10 @@ node cairn/setup.mjs --target path/to/your-project --update
 
 ## Use it day to day
 
+For a screen change, [capture PR media](template/docs/harness/pr-media.md) from the project
+preview. Cairn saves desktop and phone screenshots, optional walkthrough videos, and a proof
+draft under `docs/pr-proof/` in the project's repository.
+
 You talk to the agent the way you always do. Cairn adds three named routines ("skills") that the
 agent knows how to follow:
 

@@ -11,6 +11,7 @@ option, and how upgrades work.
 | Branch rules | `feat/871-what-changed` names, checked before a push. No tool names, no codenames. |
 | Two local gates | The PR gate (what the branch changed, against the newest target) and the release gate (everything). Hosted verification runs on release tags and manual runs. |
 | Release publishing | In release flow, a release pull request merged into the default branch tags the exact merge commit, verifies that tag, and publishes a GitHub Release. |
+| PR media | The [capture command](../template/docs/harness/pr-media.md) saves desktop and phone screenshots and optional walkthrough videos in the project repository. |
 | Pull request format | One body format with a "Needs \<owner\>" checklist only the owner ticks, checked before `gh pr create` and before every merge. |
 | Merge rules | When an agent may merge its own pull request, the review loop that must come clean first, and the merges only the owner makes. |
 | Test rules | "A failing test is a finding": seven `TEST-CHANGE` codes, no bulk snapshot updates, end-goal tests proved red on the old code. |
