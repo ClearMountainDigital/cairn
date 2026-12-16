@@ -44,7 +44,7 @@ node /path/to/cairn/setup.mjs --target /path/to/project --owner Chris --flow rel
 | `--version` | Print the installer version and a SHA-256 fingerprint of its source files. |
 | `--update` | Upgrade a project: rewrite the harness's own files, keep the project's. |
 | `--force` | Overwrite every file, the project's own included. |
-| `--dry-run` | Print what would change. |
+| `--dry-run` | Preview the installation plan, including Git initialization and hook setup, without changing the project. |
 | `--no-package-scripts` | Do not add `gate:pr` and the others to `package.json`. |
 | `--no-git-hooks` | Do not set `core.hooksPath`. |
 
@@ -61,6 +61,9 @@ Cairn to those hooks or switch to `.githooks` after reviewing them.
 
 A project that already has an `AGENTS.md`, `CLAUDE.md` or `.claude/settings.json` keeps it: setup
 adds a marked harness block to the first two and merges its hooks into the third.
+
+Setup checks the project settings before writing files. If an operation fails during installation,
+setup identifies the failed operation. Correct the reported problem and rerun setup to finish.
 
 ### After setup
 
