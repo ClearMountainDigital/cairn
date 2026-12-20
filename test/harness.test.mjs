@@ -1033,3 +1033,86 @@ describe("distribution versions", () => {
     assert.equal(check().status, 0);
   });
 });
+
+const handoff = (cwd, commit, ...options) =>
+  node(cwd, "scripts/harness/handoff.mjs", "main", commit, ...options);
+
+function mergedTask(name) {
+  const app = makeProject(name, { flow: "trunk" });
+  git(app, "add", "-A");
+  git(app, "commit", "-qm", "install Cairn");
+  const task = join(work, name, "task");
+  git(app, "worktree", "add", "-q", "-b", "fix/order-total", task);
+  writeFileSync(join(task, "total.txt"), "published\n");
+  git(task, "add", "total.txt");
+  git(task, "commit", "-qm", "fix total");
+  git(task, "push", "-q", "--no-verify", "origin", "HEAD:main");
+  return { app, task, commit: git(task, "rev-parse", "HEAD") };
+}
+
+test("handoff separates publication from the dirty primary checkout and preserves its state", () => {
+  const { app, task, commit } = mergedTask("dirty-handoff");
+  git(app, "switch", "-qc", "docs/previous-task");
+  writeFileSync(join(app, "total.txt"), "published\n");
+  git(app, "add", "total.txt");
+  writeFileSync(join(app, "total.txt"), "new edit\n");
+  writeFileSync(join(app, "notes"), "private\n");
+  const head = git(app, "rev-parse", "HEAD");
+  const index = join(app, ".git/index");
+  const before = readFileSync(index);
+  const report = handoff(task, commit);
+  assert.equal(report.status, 0, report.stderr);
+  assert.match(report.stdout, /Published.*origin\/main/);
+  assert.match(report.stdout, /Primary checkout.*docs\/previous-task.*local changes/);
+  const update = handoff(task, commit, "--update");
+  assert.equal(update.status, 1);
+  assert.match(update.stderr, /local changes/);
+  assert.equal(git(app, "branch", "--show-current"), "docs/previous-task");
+  assert.equal(git(app, "rev-parse", "HEAD"), head);
+  assert.deepEqual(readFileSync(index), before);
+  assert.equal(readFileSync(join(app, "total.txt"), "utf8"), "new edit\n");
+  assert.equal(readFileSync(join(app, "notes"), "utf8"), "private\n");
+});
+
+
+test("handoff refreshes a stale target after an outside merge and fast-forwards only on request", () => {
+  const { app, task, commit } = mergedTask("outside-merge");
+  const original = git(app, "rev-parse", "HEAD");
+  git(app, "update-ref", "refs/remotes/origin/main", original);
+  assert.match(handoff(app, commit).stdout, /clean but behind/);
+  assert.equal(git(app, "rev-parse", "HEAD"), original);
+  const update = handoff(task, commit, "--update");
+  assert.equal(update.status, 0, update.stderr);
+  assert.equal(git(app, "rev-parse", "HEAD"), commit);
+  assert.match(handoff(app, commit).stdout, /: current/);
+});
+
+test("handoff refuses another branch, untracked collisions, failed writes and divergent history", () => {
+  const { app, task, commit } = mergedTask("blocked-handoff");
+  const update = () => {
+    const result = handoff(task, commit, "--update");
+    assert.equal(result.status, 1, result.stdout);
+    return result.stderr;
+  };
+  git(app, "switch", "-qc", "docs/previous-task");
+  assert.match(update(), /another branch/);
+  git(app, "switch", "-q", "main");
+  const file = join(app, "total.txt");
+  writeFileSync(file, "untracked\n");
+  assert.match(update(), /untracked.*total\.txt/);
+  assert.equal(readFileSync(file, "utf8"), "untracked\n");
+  rmSync(file);
+  const lock = join(app, ".git/index.lock");
+  writeFileSync(lock, "");
+  assert.match(update(), /index.lock/);
+  rmSync(lock);
+  assert.equal(existsSync(file), false);
+  git(app, "commit", "--allow-empty", "-qm", "unpublished");
+  const local = git(app, "rev-parse", "HEAD");
+  assert.match(update(), /diverged/);
+  assert.equal(git(app, "rev-parse", "HEAD"), local);
+  const missing = handoff(task, local);
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /Cannot verify/);
+  assert.doesNotMatch(missing.stdout, /Published/);
+});

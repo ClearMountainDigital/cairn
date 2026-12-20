@@ -59,7 +59,23 @@ as one command, alone:
 gh pr merge <n> --merge --match-head-commit <reviewed commit>
 ```
 
-## 4. Clean up
+## 4. Report publication and the primary checkout
+
+Also do this when the owner merged on GitHub. Use the PR base branch and the full merge
+commit from GitHub. Confirm the state is MERGED.
+
+```bash
+gh pr view <n> --json state,baseRefName,mergeCommit
+node scripts/harness/handoff.mjs <target> <merge-sha>
+```
+
+Tell the owner in plain language whether the change reached the remote branch, whether
+their local copy is current and what to do next. Include the checkout path, branch and
+remote target. Keep the commit IDs as supporting evidence. If verification fails, stop before
+cleanup. Leave the primary checkout alone unless the owner requests an update. Follow
+"After a merge" in `docs/harness/releases.md` for that step.
+
+## 5. Clean up
 
 1. `git rev-list --count origin/<target>..<branch>` prints `0`.
 2. Delete the remote branch if it still exists: `git push origin --delete <branch>`.
