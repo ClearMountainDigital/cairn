@@ -46,7 +46,8 @@ gate records the pass.
 
 ## 4. Review
 
-Run a code review of the branch against its target at a high effort level. For a change to data,
+Run a code review of the branch against its target at a high effort level. It follows
+`REVIEW.md`. For a change to data,
 money or the project's invariants, also run the `change-reviewer` agent (Claude Code) or follow
 `.claude/agents/change-reviewer.md` yourself (Codex). Fix each confirmed important finding and go
 back to step 3. The full loop is in `docs/harness/releases.md`, "The review loop".

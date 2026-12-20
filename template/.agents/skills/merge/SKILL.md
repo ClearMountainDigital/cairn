@@ -23,7 +23,8 @@ makes personally), stop. Tell the owner what waits for them, in one line each.
 ## 2. The review loop
 
 1. Run the PR gate on the head commit: `node scripts/harness/gate.mjs pr --catch-up`.
-2. Review the pull request at a high effort level.
+2. Review the pull request at a high effort level, with older bugs included. In Claude Code:
+   `/code-review high --include-pre-existing <n>`. The review also follows `REVIEW.md`.
 3. Sort the findings. Important = a bug this pull request adds or makes worse. Confirmed = the
    review marks it so, or you prove it (a failing test, exact steps, the diff itself).
 4. For each important finding not confirmed: try to prove it. If you cannot, open an issue and
