@@ -59,8 +59,10 @@ their triggers and tool setup before relying on hosted checks. Verify any extra 
 engines, or package managers your project needs. Existing hook directories remain active. Add
 Cairn to those hooks or switch to `.githooks` after reviewing them.
 
-A project that already has an `AGENTS.md`, `CLAUDE.md` or `.claude/settings.json` keeps it: setup
-adds a marked harness block to the first two and merges its hooks into the third.
+A project that already has an `AGENTS.md`, `CLAUDE.md`, `REVIEW.md` or `.claude/settings.json`
+keeps it: setup adds a marked harness block to the first three, and merges its hooks and
+permission rules into the fourth. An existing `.worktreeinclude` gets the missing `envFiles`
+lines added.
 
 Setup checks the project settings before writing files. If an operation fails during installation,
 setup identifies the failed operation. Correct the reported problem and rerun setup to finish.

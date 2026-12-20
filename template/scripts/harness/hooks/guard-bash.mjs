@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Before a shell command (Claude Code PreToolUse "Bash", Codex PreToolUse "Bash").
+ * Before a shell command (Claude Code PreToolUse "Bash|Monitor", Codex PreToolUse "Bash").
  * docs/harness/hooks.md. Exit 2 with the reason on stderr refuses the command.
  *
  * Refuses:
@@ -226,10 +226,13 @@ function main() {
   try {
     payload = JSON.parse(readFileSync(0, "utf8") || "{}");
   } catch {
-    process.exit(0);
+    // Fail closed: Claude Code blocks the command on this exit (onFailure "block").
+    process.stderr.write("guard-bash: the hook input is not valid JSON, so the command was not checked.\n");
+    process.exit(1);
   }
   const tool = payload.tool_name ?? "";
-  if (!/^(Bash|shell|local_shell|exec_command|container\.exec)$/i.test(tool)) process.exit(0);
+  // Monitor runs a shell command too, and Claude Code sends it through the Bash hooks.
+  if (!/^(Bash|Monitor|shell|local_shell|exec_command|container\.exec)$/i.test(tool)) process.exit(0);
   let cmd = payload.tool_input?.command ?? payload.tool_input?.cmd ?? "";
   if (Array.isArray(cmd)) cmd = cmd.at(-1) ?? "";
   if (!cmd) process.exit(0);
