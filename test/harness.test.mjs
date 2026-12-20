@@ -125,6 +125,39 @@ describe("setup", () => {
     assert.equal(pkg.scripts["gate:pr"], "node scripts/harness/gate.mjs pr --catch-up");
   });
 
+  test("registers Claude Code permission rules, a fail-closed guard, and Codex hooks without Claude-only fields", () => {
+    const claude = JSON.parse(readFileSync(join(app, ".claude/settings.json"), "utf8"));
+    assert.equal(claude.$schema, "https://json.schemastore.org/claude-code-settings.json");
+    for (const rule of ["Bash(git push --no-verify *)", "Bash(git commit -n *)", "Bash(git push origin main *)"]) {
+      assert.ok(claude.permissions.deny.includes(rule), rule);
+    }
+    for (const rule of ["Bash(git status *)", "Bash(node scripts/harness/gate.mjs *)"]) assert.ok(claude.permissions.allow.includes(rule), rule);
+    assert.ok(!claude.permissions.allow.some((rule) => /tag-release|capture/.test(rule)));
+    const guard = claude.hooks.PreToolUse[0];
+    assert.equal(guard.matcher, "Bash|Monitor");
+    assert.equal(guard.hooks[0].onFailure, "block");
+    assert.ok(guard.hooks[0].statusMessage);
+    assert.match(claude.hooks.Stop[0].hooks[0].command, /exec node "\$f" --claude;/);
+    const codex = JSON.parse(readFileSync(join(app, ".codex/hooks.json"), "utf8"));
+    assert.equal(codex.permissions, undefined);
+    assert.equal(codex.hooks.PreToolUse[0].matcher, "Bash");
+    for (const hooks of Object.values(codex.hooks)) {
+      for (const key of ["timeout", "statusMessage", "onFailure"]) assert.equal(hooks[0].hooks[0][key], undefined, key);
+    }
+    assert.doesNotMatch(codex.hooks.Stop[0].hooks[0].command, /--claude/);
+  });
+
+  test("installs REVIEW.md, .worktreeinclude, and a release skill only a person starts", () => {
+    const review = readFileSync(join(app, "REVIEW.md"), "utf8");
+    assert.match(review, /<!-- harness:start/);
+    assert.match(review, /TEST-CHANGE:/);
+    assert.match(readFileSync(join(app, "AGENTS.md"), "utf8"), /`REVIEW\.md`/);
+    assert.match(readFileSync(join(app, ".worktreeinclude"), "utf8"), /^\.env$/m);
+    assert.match(readFileSync(join(app, ".agents/skills/release/SKILL.md"), "utf8"), /^disable-model-invocation: true$/m);
+    assert.match(readFileSync(join(app, ".agents/skills/release/agents/openai.yaml"), "utf8"), /allow_implicit_invocation: false/);
+    assert.match(readFileSync(join(app, ".agents/skills/merge/SKILL.md"), "utf8"), /--include-pre-existing/);
+  });
+
   test("a mixed project can run its existing checks before its first commit", () => {
     const dir = join(work, "mixed-no-remote");
     mkdirSync(dir);
@@ -315,7 +348,9 @@ describe("setup", () => {
     git(dir, "init", "-q", "-b", "main");
     writeFileSync(join(dir, "AGENTS.md"), "# Mine\n\nKeep this line.\n");
     writeFileSync(join(dir, "CLAUDE.md"), "My Claude notes.\n");
-    writeFileSync(join(dir, ".claude/settings.json"), JSON.stringify({ model: "opus", hooks: { Stop: [{ hooks: [{ type: "command", command: "echo mine" }] }] } }));
+    writeFileSync(join(dir, ".claude/settings.json"), JSON.stringify({ model: "opus", permissions: { allow: ["Bash(make *)"], deny: ["Bash(git status *)"] }, hooks: { Stop: [{ hooks: [{ type: "command", command: "echo mine" }] }] } }));
+    writeFileSync(join(dir, ".worktreeinclude"), "node_modules\n");
+    writeFileSync(join(dir, "REVIEW.md"), "# Review\n\nCheck the money maths.\n");
     const r = node(dir, SETUP, "--yes", "--owner", "Chris");
     assert.equal(r.status, 0, r.stderr);
     const agents = readFileSync(join(dir, "AGENTS.md"), "utf8");
@@ -325,9 +360,18 @@ describe("setup", () => {
     const settings = JSON.parse(readFileSync(join(dir, ".claude/settings.json"), "utf8"));
     assert.equal(settings.model, "opus");
     assert.equal(settings.hooks.Stop.length, 2);
-    // Running again does not add the harness hooks twice.
+    assert.equal(settings.permissions.allow[0], "Bash(make *)");
+    assert.ok(settings.permissions.deny.includes("Bash(git status *)"));
+    assert.equal(readFileSync(join(dir, ".worktreeinclude"), "utf8"), "node_modules\n.env\n");
+    const review = readFileSync(join(dir, "REVIEW.md"), "utf8");
+    assert.match(review, /Check the money maths\./);
+    assert.match(review, /<!-- harness:start/);
+    // Running again adds neither the harness hooks nor its rules twice.
     node(dir, SETUP, "--yes", "--update");
-    assert.equal(JSON.parse(readFileSync(join(dir, ".claude/settings.json"), "utf8")).hooks.PreToolUse.length, 1);
+    const again = JSON.parse(readFileSync(join(dir, ".claude/settings.json"), "utf8"));
+    assert.equal(again.hooks.PreToolUse.length, 1);
+    assert.deepEqual(again.permissions, settings.permissions);
+    assert.equal(readFileSync(join(dir, ".worktreeinclude"), "utf8"), "node_modules\n.env\n");
   });
 
   test("trunk flow leaves out the release parts", () => {
@@ -560,6 +604,31 @@ describe("agent hook", () => {
     assert.match(r.stderr, /REFUSED/);
   });
 
+  test("checks commands run by the Monitor tool", () => {
+    const payload = JSON.stringify({ tool_name: "Monitor", tool_input: { command: "git push origin main", description: "push" }, cwd: app });
+    const r = sh(app, process.execPath, ["scripts/harness/hooks/guard-bash.mjs"], { input: payload });
+    assert.equal(r.status, 2, r.stderr);
+  });
+
+  test("fails closed on input it cannot read", () => {
+    const r = sh(app, process.execPath, ["scripts/harness/hooks/guard-bash.mjs"], { input: "not json" });
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /not valid JSON/);
+  });
+
+  test("a missing guard script blocks in Claude Code and passes in Codex", () => {
+    const bare = join(work, "no-scripts");
+    mkdirSync(bare);
+    git(bare, "init", "-q");
+    const payload = JSON.stringify({ tool_name: "Bash", tool_input: { command: "ls" }, cwd: bare });
+    const claude = JSON.parse(readFileSync(join(app, ".claude/settings.json"), "utf8")).hooks.PreToolUse[0].hooks[0].command;
+    const codex = JSON.parse(readFileSync(join(app, ".codex/hooks.json"), "utf8")).hooks.PreToolUse[0].hooks[0].command;
+    const blocked = sh(bare, "sh", ["-c", claude], { input: payload });
+    assert.equal(blocked.status, 1);
+    assert.match(blocked.stderr, /guard-bash\.mjs is missing\. Run setup\.mjs --update/);
+    assert.equal(sh(bare, "sh", ["-c", codex], { input: payload }).status, 0);
+  });
+
   test("the registered hook command finds and runs the hook", () => {
     const settings = JSON.parse(readFileSync(join(app, ".claude/settings.json"), "utf8"));
     const command = settings.hooks.PreToolUse[0].hooks[0].command;
@@ -568,6 +637,98 @@ describe("agent hook", () => {
     assert.equal(r.status, 2, r.stderr);
   });
 
+});
+
+describe("stop reminder", () => {
+  let app;
+  const stop = (extra = {}, args = ["--claude"]) =>
+    sh(app, process.execPath, ["scripts/harness/hooks/stop-reminder.mjs", ...args], { input: JSON.stringify({ cwd: app, ...extra }) });
+  before(() => {
+    app = makeProject("stop", { flow: "trunk" });
+  });
+
+  test("Codex gets the list on stderr after every turn", () => {
+    const r = stop({}, []);
+    assert.equal(r.status, 0);
+    assert.match(r.stderr, /ACCEPTANCE/);
+    assert.equal(r.stdout, "");
+  });
+
+  test("Claude Code gets the list as context only while work is unchecked", () => {
+    // Setup's own files are uncommitted.
+    const dirty = stop();
+    assert.equal(dirty.status, 0);
+    const out = JSON.parse(dirty.stdout);
+    assert.equal(out.hookSpecificOutput.hookEventName, "Stop");
+    assert.match(out.hookSpecificOutput.additionalContext, /ACCEPTANCE/);
+    assert.equal(dirty.stderr, "");
+    // Never twice in a row.
+    assert.equal(stop({ stop_hook_active: true }).stdout, "");
+    // Committed on a branch, ahead of the target, no gate pass: still reminded.
+    git(app, "switch", "-q", "-c", "chore/install-cairn");
+    git(app, "add", "-A");
+    git(app, "commit", "-qm", "harness");
+    assert.match(stop().stdout, /additionalContext/);
+    // The real PR gate passed on this commit: quiet.
+    const gate = node(app, "scripts/harness/gate.mjs", "pr");
+    assert.equal(gate.status, 0, gate.stdout + gate.stderr);
+    assert.match(gate.stdout, /PR gate PASSED/);
+    assert.equal(stop().stdout, "");
+    // Nothing ahead of the target: quiet.
+    git(app, "switch", "-q", "main");
+    assert.equal(stop().stdout, "");
+  });
+
+  test("the reminder tells Claude to wait when it asked the user something", () => {
+    git(app, "switch", "-q", "chore/install-cairn");
+    writeFileSync(join(app, "question.txt"), "unsaved\n");
+    try {
+      const out = JSON.parse(stop({ last_assistant_message: "Option A or option B?" }).stdout);
+      assert.match(out.hookSpecificOutput.additionalContext, /waiting for the user's answer or approval, end your turn and take no action/);
+    } finally {
+      rmSync(join(app, "question.txt"));
+    }
+  });
+
+  test("a gate pass without a remote clears the reminder but not the pre-push hook", () => {
+    const project = makeProject("stop-offline", { flow: "trunk" });
+    git(project, "remote", "remove", "origin");
+    git(project, "switch", "-q", "-c", "chore/install-cairn");
+    git(project, "add", "-A");
+    git(project, "commit", "-qm", "harness");
+    const run = () => sh(project, process.execPath, ["scripts/harness/hooks/stop-reminder.mjs", "--claude"], { input: JSON.stringify({ cwd: project }) });
+    assert.match(run().stdout, /additionalContext/);
+    const gate = node(project, "scripts/harness/gate.mjs", "pr");
+    assert.equal(gate.status, 0, gate.stdout + gate.stderr);
+    assert.match(gate.stdout, /Offline results are not recorded/);
+    assert.equal(run().stdout, "");
+    assert.ok(!existsSync(join(project, ".git/harness/gate-pass")));
+  });
+
+  test("a release branch is reminded of unpushed commits and changes, never of the PR gate", () => {
+    const project = makeProject("stop-release", { flow: "release" });
+    git(project, "switch", "-q", "-c", "release/2027-01-04", "--track", "origin/release/2027-01-04");
+    git(project, "add", "-A");
+    git(project, "commit", "-qm", "harness");
+    const run = () => sh(project, process.execPath, ["scripts/harness/hooks/stop-reminder.mjs", "--claude"], { input: JSON.stringify({ cwd: project }) });
+    // Ahead of origin/release: reminded.
+    assert.match(run().stdout, /additionalContext/);
+    // Pushed: ahead of main with no PR gate pass, and still quiet.
+    git(project, "push", "-q", "origin", "release/2027-01-04");
+    assert.equal(run().stdout, "");
+    writeFileSync(join(project, "notes.txt"), "draft\n");
+    assert.match(run().stdout, /additionalContext/);
+  });
+
+  test("a commit made straight on the default branch is reminded until it is on origin", () => {
+    const project = makeProject("stop-main", { flow: "trunk" });
+    const run = () => sh(project, process.execPath, ["scripts/harness/hooks/stop-reminder.mjs", "--claude"], { input: JSON.stringify({ cwd: project }) });
+    git(project, "add", "-A");
+    git(project, "commit", "-qm", "harness");
+    assert.match(run().stdout, /additionalContext/);
+    git(project, "update-ref", "refs/remotes/origin/main", "HEAD");
+    assert.equal(run().stdout, "");
+  });
 });
 
 describe("starting work", () => {
