@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/../scripts/harness/hooks/session-start.mjs\"; [ -f \"$f\" ] || f=\"$(git rev-parse --show-toplevel 2>/dev/null)/scripts/harness/hooks/session-start.mjs\"; if [ -f \"$f\" ]; then exec node \"$f\"; fi; cat >/dev/null",
+            "timeout": 120
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Monitor",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/../scripts/harness/hooks/guard-bash.mjs\"; [ -f \"$f\" ] || f=\"$(git rev-parse --show-toplevel 2>/dev/null)/scripts/harness/hooks/guard-bash.mjs\"; if [ -f \"$f\" ]; then exec node \"$f\"; fi; cat >/dev/null; echo \"Cairn: scripts/harness/hooks/guard-bash.mjs is missing. Run setup.mjs --update in this project.\" >&2; exit 1",
+            "timeout": 180,
+            "statusMessage": "Cairn: checking the command",
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/../scripts/harness/hooks/post-edit.mjs\"; [ -f \"$f\" ] || f=\"$(git rev-parse --show-toplevel 2>/dev/null)/scripts/harness/hooks/post-edit.mjs\"; if [ -f \"$f\" ]; then exec node \"$f\"; fi; cat >/dev/null",
+            "timeout": 180,
+            "statusMessage": "Cairn: checking the edited file"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/../scripts/harness/hooks/stop-reminder.mjs\"; [ -f \"$f\" ] || f=\"$(git rev-parse --show-toplevel 2>/dev/null)/scripts/harness/hooks/stop-reminder.mjs\"; if [ -f \"$f\" ]; then exec node \"$f\" --claude; fi; cat >/dev/null",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  },
+  "permissions": {
+    "deny": [
+      "Bash(git push --no-verify *)",
+      "Bash(git commit --no-verify *)",
+      "Bash(git commit -n *)",
+      "Bash(git push origin main *)",
+      "Bash(gh alias set *)"
+    ],
+    "allow": [
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(node scripts/harness/check-branch-name.mjs *)",
+      "Bash(node scripts/harness/gate.mjs *)",
+      "Bash(node scripts/harness/pr-check.mjs *)",
+      "Bash(node scripts/harness/review-still-valid.mjs *)",
+      "Bash(node scripts/harness/target-branch.mjs *)",
+      "Bash(node scripts/harness/workspace.mjs status *)"
+    ]
+  }
+}

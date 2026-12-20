@@ -1,14 +1,8 @@
 # Releases, gates and merges
 
-Checks run on your machine before a pull request, and again in full at a release. They do not
-run on every push.
-
-## Why it works this way
-
-"Run everything on every push" pays for a hosted runner on every push, and tells you nothing
-your own machine did not tell you a minute earlier. A hosted run is good for one thing your
-machine cannot do: prove the code builds from a clean checkout. That is worth buying once per
-release, not once per push.
+Run the local gate before a pull request. The release gate runs the full suite on a
+clean checkout. Check the project's other workflows for additional checks on pull
+requests, branches and tags.
 
 ## Two gates
 

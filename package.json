@@ -4,12 +4,19 @@
   "description": "Rules, gates, hooks and skills for agent-driven development, for Claude Code and Codex.",
   "type": "module",
   "private": true,
-  "bin": { "cairn": "./setup.mjs" },
-  "engines": { "node": ">=18.17" },
+  "bin": {
+    "cairn": "./setup.mjs"
+  },
+  "engines": {
+    "node": ">=18.17"
+  },
   "scripts": {
     "setup": "node setup.mjs",
     "test": "node --test test/*.test.mjs",
     "test:browser": "node --test test/browser/*.test.mjs",
     "check:version": "node scripts/check-version.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.65.1"
   }
 }

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { describeChecks, detect } from "../lib/detect.mjs";
+import * as detection from "../lib/detect.mjs";
 
 const setup = fileURLToPath(new URL("../setup.mjs", import.meta.url));
 const env = { ...process.env, GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.com",
@@ -115,12 +115,12 @@ class TestTotals(unittest.TestCase):
   for (const mode of ["pr", "release"]) assert.equal(check(mode).status, 1);
   write("index.js", "const n = 1;");
   assert.equal(check("release").status, 0);
-  const detected = detect(cwd);
-  const report = describeChecks(detected, config.gate);
+  const detected = detection.detect(cwd);
+  const report = detection.describeChecks(detected, config.gate);
   assert.match(report, /node .*npm run build/is);
   assert.match(report, /python.*python3 -m unittest/is);
   const customised = { pr: [{ run: "my-custom-check" }], release: [] };
-  const actual = describeChecks(detected, customised);
+  const actual = detection.describeChecks(detected, customised);
   assert.match(actual, /my-custom-check/);
   assert.doesNotMatch(actual, /npm run build/);
   assert.match(actual, /no .*python|python.*no /i);

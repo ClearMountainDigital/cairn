@@ -176,8 +176,24 @@ with the values in your project's `harness.config.json`.
 | [Testing rules](template/docs/harness/testing.md) | What to do when an existing test fails |
 | [Review and release rules](template/docs/harness/releases.md) | When to stop a review, ask the owner or publish a release |
 
-To test Cairn itself, run `npm test` in the Cairn checkout. The suite installs Cairn
-in temporary projects and exercises the checks.
+## Working on Cairn
+
+Cairn uses its own [rules](AGENTS.md), [hooks](docs/harness/hooks.md) and
+[checks](harness.config.json). Contributors work on task branches targeting `main`.
+Run `npm test` for the installer and command tests. For the full gate, use Node 22 and
+a full clone. Set up the browser and Git hooks, then run the gate from your task branch.
+
+```bash
+npm ci
+npx --no-install playwright install chromium
+node scripts/harness/worktree-setup.mjs
+node scripts/harness/gate.mjs pr --catch-up
+```
+
+When changing the installer or [templates](template/), [bump the version](docs/setup-reference.md)
+and run `node setup.mjs --target . --update --yes`. Review and commit the refreshed files
+with the change. The test suite compares them with a fresh installation. GitHub runs
+the release gate on pull requests and on `main` before publishing a new version.
 
 ---
 

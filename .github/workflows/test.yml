@@ -27,19 +27,12 @@ jobs:
         env:
           BASE_COMMIT: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: npm run check:version -- "$BASE_COMMIT"
-      - run: npm test
+      # The release gate runs the full suite on Node 22.
+      - if: matrix.node != '22'
+        run: npm test
 
   capture:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-      - run: npm install --no-save --no-package-lock playwright@1.65.1
-      - run: npx --no-install playwright install --with-deps chromium
-      - run: npm run test:browser
+    uses: ./.github/workflows/verify.yml
 
   publish-release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

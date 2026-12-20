@@ -135,7 +135,7 @@ installed before Cairn 1.1.0 gain a fingerprint on their next upgrade.
 
 Cairn uses stable [Semantic Versioning 2.0.0](https://semver.org/) for its documented setup
 flags, configuration fields, installed commands, and workflow interfaces. Update the version
-in `package.json` with changes to the installer, libraries, or templates. Use a patch for
+in `package.json` and `package-lock.json` with changes to the installer, libraries, or templates. Use a patch for
 compatible fixes, a minor version for compatible features, and a major version for breaking
 changes. Documentation and tests outside the distribution can change independently.
 
