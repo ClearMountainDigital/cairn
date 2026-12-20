@@ -99,6 +99,12 @@ project's `harness.config.json`. The fingerprint identifies the installer and te
 for setup or upgrade. A regular setup rerun preserves a previously recorded identity. Projects
 installed before Cairn 1.1.0 gain a fingerprint on their next upgrade.
 
+### Upgrading to Cairn 2
+
+Version 2 changes the required PR body. After upgrading, migrate open PRs using the
+[section guide](../template/docs/harness/pull-requests.md) before editing or merging them.
+The validator rejects version 1 bodies. Existing installations keep their old rules until upgraded.
+
 ## Version Cairn
 
 Cairn uses stable [Semantic Versioning 2.0.0](https://semver.org/) for its documented setup

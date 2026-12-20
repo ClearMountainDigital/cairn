@@ -28,8 +28,8 @@ harness does three things:
    pull request; everything runs once per release. CI is the clean-checkout second opinion at a
    release tag, not a toll on every push.
 2. **It makes the pull request the record.** Every body has the same parts: what the user sees
-   now, the proof, what waits for the owner, the gate result and the review. "None" is a
-   statement; a missing part is a mistake.
+   now, why it changed, the key changes, proof, repeatable test steps, owner decisions, risk
+   and rollback, QA/QC, the checklist and technical details.
 3. **It keeps agents from drifting.** Hooks refuse the moves that undo the rules: a bulk snapshot
    update, a skipped git hook, a push straight to a protected branch, a `gh pr` command the check
    cannot read, a merge that is the owner's to make. They guard against drift, not against an

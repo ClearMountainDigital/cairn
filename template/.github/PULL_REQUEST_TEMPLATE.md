@@ -1,57 +1,77 @@
-<!-- harness-pr: 1 -->
-<!-- The format and the reason for each part: docs/harness/pull-requests.md.
-     Check a body before you open the PR: node scripts/harness/pr-check.mjs --body-file <file>
-     Text inside comment marks is guidance; the check ignores it. -->
+<!-- harness-pr: 2 -->
+<!-- See docs/harness/pull-requests.md. Check with node scripts/harness/pr-check.mjs --body-file <file> -->
 
 ## Summary
 
-<!-- In the user's words. No file, function or table names. -->
+<!-- Describe the difference in the user's words. -->
 **Before:**
 **Now:**
 
+## Motivation & Context
+
+<!-- Why is this needed? Explain the approach and link relevant decisions. -->
+
+## Key Changes
+
+<!-- Use bullets to guide the reviewer through the diff. -->
+-
+
 ## Proof
 
-<!-- "Screen change: no, <the reason>", or "Screen change: yes" and then screenshots
-     (desktop and phone, before and after) and a short walkthrough of the end-goal test. -->
+<!-- Write "Screen change: no, <reason>" or "Screen change: yes".
+     For yes, include desktop and phone screenshots with the width in each alt text.
+     Show before and after for existing screens. Add **Walkthrough:** with steps and what you saw. -->
 Screen change:
+
+## How to Test
+
+<!-- Include setup and numbered steps another person can repeat. -->
+1.
+
+**Expected result:**
 
 ## Needs {{OWNER}}
 
-<!-- "None", or the head commit and one checkbox per thing that waits for {{OWNER}}:
-For commit: <the pull request's head commit>
+<!-- Write "None" or name the head commit and list decisions for {{OWNER}}.
+For commit: <head commit>
 - [ ] Check on a phone
   1. Open …
-     A merge that is {{OWNER}}'s own: "- [ ] {{OWNER}} merges: <why>".
-     A High risk PR always has "- [ ] Read and approve: <why it is High risk>".
-     Never tick a box: only {{OWNER}} ticks, on GitHub. -->
+- [ ] {{OWNER}} merges: <why>
+- [ ] Read and approve: <required for High risk, explain why>
+Only {{OWNER}} ticks boxes on GitHub. -->
+
+## Risk & Rollback
+
+<!-- Start Risk with Low, Medium or High and explain why. Always give undo steps.
+     Include a live check for Medium and High risk. -->
+- **Risk:**
+- **What could break:**
+- **Undo:**
+- **Release steps:**
+- **Live check:**
 
 ## QA/QC
 
 ### Checked by machine
 
-<!-- Each check and its result: the PR gate, the new or changed tests, the review. -->
+<!-- List checks and results, including tests for new behavior and edge cases. -->
 
 ### Checked by the agent
 
-<!-- What the agent looked at itself: each screen, each width, each output. -->
+<!-- Describe what you inspected, including the diff, screens, widths and output. -->
 
 ## Checklist
 
-<!-- One line each. "None" when it does not apply, with a few words of reason.
-     Risk: "Low, <the reason>". Issues: "Fixes #<n>", "Part of #<n>" or "None (why)". -->
+<!-- Give a short answer on every line. Explain "None" where inapplicable.
+     Issues takes "Fixes #<n>", "Part of #<n>" or "None (why)". -->
 - **Requirements and proof:**
-- **Risk:**
 - **Security and privacy:**
 - **Works with what users run:**
-- **Undo:**
 - **Speed:**
 - **Accessibility:**
 - **Packages:**
-- **Release steps:**
-- **Live check:**
 - **Docs and announcement:**
 - **Known limits:**
-- **What could break:**
 - **Database changes:**
 - **Issues:**
 
@@ -70,7 +90,6 @@ For commit: <the pull request's head commit>
 
 **Review:**
 
-<!-- A TEST-CHANGE: block goes here when the PR changes or deletes a test
-     (docs/harness/testing.md). -->
+<!-- Include a TEST-CHANGE: block for each changed or deleted test. -->
 
 </details>

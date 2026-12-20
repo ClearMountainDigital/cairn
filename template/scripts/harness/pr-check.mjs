@@ -12,24 +12,27 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { git, isRulesFile, loadConfig, matchesAny, repoRoot, currentBranch, targetFor } from "./lib.mjs";
 
-const FORMAT_LINE = "<!-- harness-pr: 1 -->";
+const FORMAT_LINE = "<!-- harness-pr: 2 -->";
 const TEST_CODES = ["S-EXPECTED", "SELECTOR-DRIFT", "COUNTER-STANDARD", "BEHAVIOUR-CHANGED", "FIXTURE-DRIFT", "OWNER-DECISION", "REGRESSION"];
 const DEFAULT_TEST_FILES = "(^|/)(__tests__|tests?|e2e|spec)/|\\.(test|spec)\\.[a-z0-9]+$|_test\\.(go|py)$|(^|/)test_[^/]*\\.py$";
-const CHECKLIST = [
-  "Requirements and proof", "Risk", "Security and privacy", "Works with what users run", "Undo", "Speed",
-  "Accessibility", "Packages", "Release steps", "Live check", "Docs and announcement", "Known limits",
-  "What could break", "Database changes", "Issues",
-];
+const FIELDS = {
+  "Risk & Rollback": ["Risk", "What could break", "Undo", "Release steps", "Live check"],
+  Checklist: [
+    "Requirements and proof", "Security and privacy", "Works with what users run", "Speed",
+    "Accessibility", "Packages", "Docs and announcement", "Known limits", "Database changes", "Issues",
+  ],
+};
 const NEVER_NONE = new Set(["Requirements and proof", "Undo"]);
 
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Removes comments, fenced code and inline code, so samples are not read as the body. */
-export function visibleText(body) {
+export function visibleText(body, inline = "") {
   return body
+    .replace(/\r\n?/g, "\n")
     .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/^(```|~~~)[\s\S]*?^\1[^\n]*$/gm, "")
-    .replace(/`[^`\n]*`/g, "");
+    .replace(/`[^`\n]*`/g, inline);
 }
 
 /** Splits a body into its ## sections, in order. */
@@ -68,28 +71,48 @@ export function riskLevel(answer) {
 export function checkBody(body, { owner, mode = "open", changedTests = [] }) {
   const problems = [];
   const add = (p) => problems.push(p);
-  if (!body.trimStart().startsWith(FORMAT_LINE)) add(`The body must start with the line ${FORMAT_LINE}.`);
+  if (body.trimStart().split(/\r?\n/, 1)[0].trimEnd() !== FORMAT_LINE) add(`The body must start with the line ${FORMAT_LINE}.`);
 
-  const text = visibleText(body);
+  // Keep inline commands as content without treating their examples as headings or boxes.
+  const text = visibleText(body, "inline-code");
   const all = sections(text);
   const needsTitle = `Needs ${owner}`;
   const lookTitle = `For ${owner} to look at`;
-  const order = ["Summary", "Proof", needsTitle, "QA/QC", "Checklist", "Technical details"];
-  const titles = all.map((s) => s.title).filter((t) => t !== lookTitle);
+  const order = ["Summary", "Motivation & Context", "Key Changes", "Proof", "How to Test",
+    needsTitle, "Risk & Rollback", "QA/QC", "Checklist", "Technical details"];
+  const titles = all.map((s) => s.title);
+  if (titles.includes(lookTitle)) order.splice(order.indexOf(needsTitle) + 1, 0, lookTitle);
   if (titles.join("|") !== order.join("|")) {
     add(`The sections must be, in this order: ${order.map((t) => `"## ${t}"`).join(", ")}` +
       ` (optional "## ${lookTitle}" after "${needsTitle}"). Found: ${titles.map((t) => `"${t}"`).join(", ") || "none"}.`);
   }
   const get = (title) => all.find((s) => s.title === title)?.text ?? "";
-  for (const t of order) if (all.some((s) => s.title === t) && get(t) === "") add(`"## ${t}" is empty. Write "None" when it does not apply.`);
+  for (const t of order) if (all.some((s) => s.title === t) && get(t) === "") add(`"## ${t}" is empty. Fill in the section.`);
 
   const summary = get("Summary");
   for (const label of ["Before", "Now"]) {
     if (!new RegExp(`\\*\\*${label}:\\*\\*[ \\t]*\\S`).test(summary)) add(`Summary needs a "**${label}:**" line with text after it.`);
   }
 
+  if (/^None\b/i.test(get("Motivation & Context"))) add("Motivation & Context needs a reason.");
+  if (!/^[-*] +(?!None\b)\S/im.test(get("Key Changes"))) add("Key Changes needs a bullet describing the change.");
+  const steps = get("How to Test");
+  if (!/^1\. +(?!None\b)\S/im.test(steps)) add("How to Test needs numbered steps starting at 1.");
+  if (!/^\*\*Expected result:\*\*[ \t]+(?!None\b)\S/im.test(steps)) add("How to Test needs **Expected result:** with an observable outcome.");
+
   const proof = get("Proof");
-  if (proof && !/^Screen change: (yes|no, \S.*)$/m.test(proof)) add('Proof must have the line "Screen change: yes" or "Screen change: no, <the reason>".');
+  if (!/^Screen change: (yes|no, \S.*)$/m.test(proof) || (proof.match(/^Screen change:/gm) ?? []).length !== 1) add('Proof must have the line "Screen change: yes" or "Screen change: no, <the reason>".');
+
+  if (/^Screen change: yes$/m.test(proof)) {
+    const images = [...proof.matchAll(/!\[([^\]\n]+)\]\(\S+?\)/g)].map((m) => m[1]);
+    if (images.length < 2) add("Proof needs separate desktop and phone screenshots.");
+    for (const width of ["desktop", "phone"]) {
+      if (!images.some((alt) => new RegExp(`\\b${width}\\b`, "i").test(alt))) {
+        add(`Proof needs a Markdown screenshot with "${width}" in its alt text.`);
+      }
+    }
+    if (!/^\*\*Walkthrough:\*\*[ \t]+(?!None\b)\S/im.test(proof)) add("Proof needs **Walkthrough:** with steps and the observed result.");
+  }
 
   const needs = get(needsTitle);
   const needBoxes = boxes(needs);
@@ -100,7 +123,9 @@ export function checkBody(body, { owner, mode = "open", changedTests = [] }) {
     if (!fc) add(`"${needsTitle}" has boxes, so it needs a "For commit: <head commit>" line.`);
     else info.forCommit = fc[1];
   }
-  if (boxes(get(lookTitle)).length) add(`"${lookTitle}" holds plain points, never checkboxes.`);
+  for (const section of all) {
+    if (section.title !== needsTitle && boxes(section.text).length) add(`Only "${needsTitle}" may contain checkboxes.`);
+  }
   const merges = new RegExp(`^${escape(owner)} merges\\b`, "i");
   for (const b of needBoxes) {
     if (!merges.test(b.label) && new RegExp(`${escape(owner)} merges`, "i").test(b.label)) {
@@ -115,30 +140,31 @@ export function checkBody(body, { owner, mode = "open", changedTests = [] }) {
     else if (!m[1].trim()) add(`"### ${h}" is empty.`);
   }
 
-  const checklist = get("Checklist");
   const answers = {};
-  for (const item of CHECKLIST) {
-    const m = new RegExp(`^- \\*\\*${escape(item)}:\\*\\*[ \\t]*(.*)$`, "m").exec(checklist);
-    if (!m || !m[1].trim()) {
-      add(`Checklist: "- **${item}:**" needs an answer.`);
-      continue;
+  for (const [section, items] of Object.entries(FIELDS)) {
+    for (const item of items) {
+      const m = new RegExp(`^- \\*\\*${escape(item)}:\\*\\*[ \\t]*(.*)$`, "m").exec(get(section));
+      if (!m || !m[1].trim()) {
+        add(`${section}: "- **${item}:**" needs an answer.`);
+        continue;
+      }
+      answers[item] = m[1].trim();
+      if (NEVER_NONE.has(item) && /^None\b/i.test(answers[item])) add(`${section}: "${item}" is never "None".`);
     }
-    answers[item] = m[1].trim();
-    if (NEVER_NONE.has(item) && /^None\b/i.test(answers[item])) add(`Checklist: "${item}" is never "None".`);
   }
   if (answers.Risk) {
     info.risk = riskLevel(answers.Risk);
-    if (!info.risk) add('Checklist: "Risk" starts with Low, Medium or High, then the reason.');
+    if (!/^(Low|Medium|High)\b[\s,:.()-]+\w/i.test(answers.Risk)) add('Risk & Rollback: "Risk" starts with Low, Medium or High, then the reason.');
     if (info.risk === "High" && !needBoxes.some((b) => /^Read and approve\b/i.test(b.label))) {
       add(`Risk is High, so "${needsTitle}" needs a "- [ ] Read and approve: <why>" box.`);
     }
     if (info.risk !== "Low" && answers["Live check"] && /^None\b/i.test(answers["Live check"])) {
-      add('Checklist: "Live check" is required for Medium and High risk.');
+      add('Risk & Rollback: "Live check" is required for Medium and High risk.');
     }
   }
 
   const tech = get("Technical details");
-  for (const label of ["Gate", "Review"]) {
+  for (const label of ["Cause", "Change", "Tests", "Gate", "Review"]) {
     if (!new RegExp(`\\*\\*${label}:\\*\\*[ \\t]*\\S`).test(tech)) add(`Technical details needs a "**${label}:**" line with text.`);
   }
 
@@ -148,10 +174,10 @@ export function checkBody(body, { owner, mode = "open", changedTests = [] }) {
   if (closing) add(`"${closing[0]}" outside the Issues line would close that issue. Write "follow-up #<n>" or move it to Issues.`);
 
   // TEST-CHANGE blocks.
-  const declared = [...body.matchAll(/TEST-CHANGE:\s*([A-Z-]+)/g)].map((m) => m[1]);
+  const declared = [...tech.matchAll(/TEST-CHANGE:\s*([A-Z-]+)/g)].map((m) => m[1]);
   for (const code of declared) if (!TEST_CODES.includes(code)) add(`"TEST-CHANGE: ${code}" is not one of: ${TEST_CODES.join(", ")}.`);
   for (const file of changedTests) {
-    if (!body.includes(file)) add(`The test ${file} changed or was deleted, so a TEST-CHANGE: block must name it (docs/harness/testing.md).`);
+    if (!declared.length || !tech.includes(file)) add(`The test ${file} changed or was deleted, so a TEST-CHANGE: block must name it (docs/harness/testing.md).`);
   }
 
   for (const b of needBoxes) {
@@ -161,8 +187,8 @@ export function checkBody(body, { owner, mode = "open", changedTests = [] }) {
 }
 
 /** The tests the branch changed or deleted (not added) since it left its target. */
-function changedTestFiles(config, base) {
-  const out = git(["-c", "core.quotePath=false", "diff", "--name-only", "--diff-filter=MDR", base]) ?? "";
+export function changedTestFiles(config, base) {
+  const out = git(["-c", "core.quotePath=false", "diff", "--name-only", "--diff-filter=MDR", "--end-of-options", base, "--"], { allowFail: false });
   const pattern = config.testFiles ?? DEFAULT_TEST_FILES;
   return out.split("\n").filter(Boolean).filter((f) => new RegExp(pattern).test(f));
 }

@@ -45,20 +45,42 @@ function makeProject(name, { flow = "release", files = {} } = {}) {
   return app;
 }
 
-const GOOD_BODY = `<!-- harness-pr: 1 -->
+const GOOD_BODY = `<!-- harness-pr: 2 -->
 
 ## Summary
 
 **Before:** The total was wrong.
 **Now:** The total is right.
 
+## Motivation & Context
+
+Customers need the correct amount before they pay.
+
+## Key Changes
+
+- Correct the sum calculation.
+
 ## Proof
 
 Screen change: no, a calculation only
 
+## How to Test
+
+1. \`npm test\`
+
+**Expected result:** The sum test passes.
+
 ## Needs Chris
 
 None
+
+## Risk & Rollback
+
+- **Risk:** Low, one function.
+- **Undo:** Revert this PR.
+- **Release steps:** None
+- **Live check:** None
+- **What could break:** None
 
 ## QA/QC
 
@@ -73,18 +95,13 @@ None
 ## Checklist
 
 - **Requirements and proof:** the sum test proves it.
-- **Risk:** Low, one function.
 - **Security and privacy:** None
 - **Works with what users run:** yes
-- **Undo:** Revert this PR.
 - **Speed:** None
 - **Accessibility:** None
 - **Packages:** None
-- **Release steps:** None
-- **Live check:** None
 - **Docs and announcement:** None
 - **Known limits:** None
-- **What could break:** None
 - **Database changes:** None
 - **Issues:** Fixes #12
 
@@ -509,6 +526,59 @@ describe("pull request check", () => {
     assert.equal(r.status, 0, r.stderr);
   });
 
+  test("hybrid sections require substantive answers in the right place", () => {
+    for (const [from, to, expected] of [
+      ["harness-pr: 2", "harness-pr: 1", /harness-pr: 2/],
+      ["Customers need the correct amount before they pay.", "<!-- why -->", /Motivation/],
+      ["- Correct the sum calculation.", "None", /Key Changes/],
+      ["1. `npm test`", "Run checks", /How to Test/],
+      ["The sum test passes.", "", /Expected result/],
+      ["Low, one function.", "Medium, totals.", /Live check/],
+      ["Low, one function.", "Low", /Risk/],
+      ["**Cause:** a typo.", "**Cause:**", /Cause/],
+      ["**Change:** fixed it.", "**Change:**", /Change/],
+      ["**Tests:** one.", "**Tests:**", /Tests/],
+      ["## QA/QC", "## Checklist\n\n## QA/QC", /in this order/],
+      ["- Read the output.", "- [ ] Read the output.", /checkboxes/],
+    ]) assert.match(check(GOOD_BODY.replace(from, to)).stderr, expected);
+    const misplaced = GOOD_BODY.replace("- **Undo:** Revert this PR.", "")
+      .replace("## Checklist", "## Checklist\n- **Undo:** Revert this PR.");
+    assert.match(check(misplaced).stderr, /Undo/);
+  });
+
+  test("screen proof needs both widths and a walkthrough", () => {
+    const proof = GOOD_BODY.replace("Screen change: no, a calculation only", `Screen change: yes
+
+![After at desktop width](https://example.org/d.png)
+![After at phone width](https://example.org/p.png)
+**Walkthrough:** Open checkout and see the total.`);
+    assert.equal(check(proof.replaceAll("\n", "\r\n")).status, 0);
+    assert.match(check(proof.replace("Screen change: yes", "Screen change: yes\nScreen change: no, duplicate")).stderr, /Screen change/);
+    assert.match(check(proof.replace("phone", "desktop")).stderr, /phone/);
+    assert.match(check(proof.replace("**Walkthrough:**", "")).stderr, /Walkthrough/);
+  });
+
+  test("Cairn publishes the installed template with its own paths and runs the same check", () => {
+    const template = ".github/PULL_REQUEST_TEMPLATE.md";
+    const installed = readFileSync(join(app, template), "utf8");
+    assert.equal(readFileSync(join(ROOT, template), "utf8"), installed
+      .replace("docs/harness/pull-requests.md", "template/docs/harness/pull-requests.md")
+      .replace("scripts/harness/pr-check.mjs", "scripts/check-pr.mjs"));
+    const run = (flag, input, ...args) => {
+      writeFileSync(file, input);
+      return node(app, join(ROOT, "scripts/check-pr.mjs"), flag, file, ...args);
+    };
+    const valid = run("--body-file", GOOD_BODY);
+    assert.equal(valid.status, 0, valid.stderr);
+    assert.equal(run("--body-file", installed).status, 1);
+    const event = (body) => JSON.stringify({ pull_request: { body, base: { sha: git(app, "rev-parse", "HEAD") },
+      head: { sha: "abc1234def" } } });
+    const approved = GOOD_BODY.replace("## Needs Chris\n\nNone", "## Needs Chris\n\nFor commit: abc1234\n- [x] Check totals");
+    assert.equal(run("--event", event(approved)).status, 0);
+    assert.match(run("--event", event(approved.replace("For commit: abc1234", "For commit: ffffffff"))).stderr, /current head/);
+    assert.equal(run("--event", event(null)).status, 1);
+  });
+
   test("the template itself fails until it is filled in", () => {
     const r = check(readFileSync(join(app, ".github/PULL_REQUEST_TEMPLATE.md"), "utf8"));
     assert.equal(r.status, 1);
@@ -529,7 +599,9 @@ describe("pull request check", () => {
   test("a changed test needs a TEST-CHANGE block", () => {
     git(app, "switch", "-q", "-c", "fix/sum-check");
     writeFileSync(join(app, "test/add.test.mjs"), 'import t from "node:test"; t("changed", () => {});\n');
-    let r = check(GOOD_BODY);
+    let r = check(GOOD_BODY.replace("**Tests:** one.", "**Tests:** test/add.test.mjs"));
+    assert.match(r.stderr, /TEST-CHANGE/);
+    r = check(GOOD_BODY);
     assert.match(r.stderr, /test\/add\.test\.mjs changed/);
     r = check(GOOD_BODY.replace("</details>", "TEST-CHANGE: BEHAVIOUR-CHANGED (#12)\n  test/add.test.mjs\n  It now checks nothing.\n\n</details>"));
     assert.equal(r.status, 0, r.stderr);

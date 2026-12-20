@@ -24,5 +24,8 @@ reviewer what matters in this repository beyond ordinary bugs.
    say so.
 5. **Invariants.** When the change touches data, money or stock, check each invariant in
    `.claude/agents/change-reviewer.md`, "The invariants".
-6. **Wording.** Text a user reads follows `docs/harness/writing.md`.
+6. **Pull request.** Confirm the motivation and key changes match the diff. Check that a reviewer
+   can repeat the steps and see the expected result. Check edge cases, documentation and API
+   updates, and flag stray debug logs, commented-out code or secrets.
+7. **Wording.** Text a user reads follows `docs/harness/writing.md`.
 <!-- harness:end -->

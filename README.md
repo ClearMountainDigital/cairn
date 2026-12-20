@@ -95,6 +95,21 @@ If the agent pushes another commit, the earlier approval no longer covers the ch
 See the [full pull request template](template/.github/PULL_REQUEST_TEMPLATE.md)
 and [how to capture screenshots and video](template/docs/harness/pr-media.md).
 
+## Contributing to Cairn
+
+Cairn uses the [same PR format](.github/PULL_REQUEST_TEMPLATE.md) it installs.
+Follow the [section guide](template/docs/harness/pull-requests.md), using Chris as the owner.
+Run `npm test` and check the completed body from the repository root before opening a PR.
+
+```bash
+npm run check:pr -- /path/to/pr-body.md origin/main
+```
+
+Pass the target commit or branch to include changed and deleted test checks. Omit it for a
+format-only preview. GitHub checks the body on open, edit, reopen, new commits and readiness
+for review. This check permits existing owner ticks tied to the current commit. It checks
+format only and does not grant merge approval.
+
 ## From a task to a merge
 
 | Stage | What happens |
