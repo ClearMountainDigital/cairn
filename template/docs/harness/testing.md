@@ -73,12 +73,24 @@ An end-goal test:
 5. **Is proved red.** Commit the change, then run it against the code from before:
 
    ```bash
-   node scripts/harness/prove-red.mjs <test file> [more files] -- <command that runs them>
+   node scripts/harness/prove-red.mjs "test/order total.test.mjs" -- node --test "test/order total.test.mjs"
    ```
 
-   It copies the test files into a throwaway checkout of the target branch's merge base, runs the
-   command there, and says RED when it fails. Check that the failure is in a goal step, not in
-   set-up. Then run it on the change and watch it pass. Put both results in the pull request.
+   The command copies the named tests and helpers into a temporary checkout of the merge base.
+   After `--`, pass the program and each argument separately. Quote individual paths with spaces.
+   The helper checks for a Node assertion failure by default. For a different runner, or to
+   specify the exact assertion, name a distinctive fragment of the expected failure message.
+
+   ```bash
+   node scripts/harness/prove-red.mjs --expect-failure "AssertionError: 4 != 5" test_totals.py -- python3 -m unittest test_totals
+   ```
+
+   **RED** (exit 0) means the command failed and its output matched. Read that output to
+   confirm the failure occurred at the intended goal. A failure in setup proves nothing.
+   **NOT RED** (exit 1) means the command passed on the old code. **INCONCLUSIVE** (exit 2)
+   means the runner could not start, the command failed without a matching assertion, or
+   the result could not be checked. Fix that problem and repeat. Run the same test on
+   the change, confirm it passes and put both results in the pull request.
    A test that never failed proves nothing.
 
 Unit tests stay welcome beside it, never in place of it. When one cannot be written (a third

@@ -40,12 +40,17 @@ try {
     });
     if (!brought) no(`${c.slice(0, 10)} merges something other than ${targetRef}.`);
   }
-  const base = run(["merge-base", targetRef, head]);
-  const files = run(["diff", "--name-only", "--no-renames", base, head]).split("\n").filter(Boolean);
-  if (files.length) {
-    const moved = run(["diff", "--name-only", "--no-renames", reviewed, head, "--", ...files]);
-    if (moved) no(`these pull request files changed since the review: ${moved.split("\n").join(", ")}.`);
+  // A conflict resolution can silently discard a reviewed file. Compare both sets of
+  // paths, including both sides of renames. NUL separation preserves unusual names.
+  const changed = (a, b) => execFileSync("git", ["diff", "--name-only", "-z", "--no-renames", a, b, "--"],
+    { encoding: "utf8" }).split("\0").filter(Boolean);
+  const paths = new Set();
+  for (const commit of [reviewed, head]) {
+    const base = run(["merge-base", targetRef, commit]);
+    for (const file of changed(base, commit)) paths.add(file);
   }
+  const moved = changed(reviewed, head).filter(file => paths.has(file));
+  if (moved.length) no(`these pull request files changed since the review: ${moved.join(", ")}.`);
 } catch (error) {
   no(error.message.split("\n")[0]);
 }

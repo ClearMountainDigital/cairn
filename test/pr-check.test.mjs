@@ -1,0 +1,213 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { checkBody, mergeProblems } from "../template/scripts/harness/pr-check.mjs";
+
+const owner = "Alex";
+const head = "a".repeat(40);
+const base = "b".repeat(40);
+
+function body(sha = head, options = {}) {
+  return readFileSync("template/.github/PULL_REQUEST_TEMPLATE.md", "utf8")
+    .replace(/<!--(?! harness-pr:)[\s\S]*?-->/g, "")
+    .replace("**Before:**", "**Before:** Total was wrong.")
+    .replace("**Now:**", "**Now:** Total is correct.")
+    .replace("Screen change:", "Screen change: no, rounding fix.")
+    .replace("## Needs {{OWNER}}", "## Needs Alex\n" + (options.needs ?? "None"))
+    .replace("### Checked by machine", "### Checked by machine\n- Ran tests.")
+    .replace("### Checked by the agent", "### Checked by the agent\n- Read output.")
+    .replace("- **Risk:**", "- **Risk:** Low, rounding.")
+    .replace(/^(- \*\*[^\n]+:\*\*)$/gm, "$1 Covered in review.")
+    .replace("**Gate:**", "**Gate:** passed on " + sha + ".")
+    .replace("**Review:**", "**Review:** " + (options.review ?? "clean on " + sha) + ".")
+    .replace("</details>", (options.block ?? "") + "\n</details>");
+}
+
+test("a changed test needs a code, exact path and explanation within Technical details", () => {
+  const path = "tests/total.test.js";
+  const check = (block) => checkBody(body(head, { block }), { owner, changedTests: [path] }).problems;
+  const valid = "TEST-CHANGE: BEHAVIOUR-CHANGED (#12)\n  " + path + "\n  Fixed the expected total.";
+  assert.deepEqual(check(valid), []);
+  for (const block of [
+    "**Tests:** " + path, valid.replace(path, path + "x"), valid.replace("Fixed the expected total.", ""),
+    valid.replace(" (#12)", ""), "<!-- " + valid + " -->", valid.replace("BEHAVIOUR-CHANGED", "UNLISTED"),
+  ]) assert.match(check(block).join(), /TEST-CHANGE/, block);
+  const elsewhere = body().replace("## QA/QC", valid + "\n## QA/QC");
+  assert.match(checkBody(elsewhere, { owner, changedTests: [path] }).problems.join(), /TEST-CHANGE/);
+});
+
+function decision({ text = body(), pr = {}, config = {}, ...overrides } = {}) {
+  const { problems, info } = checkBody(text, { owner, mode: "merge" });
+  return [...problems, ...mergeProblems({
+    pr: { state: "OPEN", headRefName: "fix/total-error", baseRefName: "main", headRefOid: head, baseRefOid: base, files: [], ...pr },
+    config: { owner, defaultBranch: "main", flow: "trunk", ...config },
+    headCommit: head, info, expectedTarget: "main", gateEvidence: { head, target: "main", base }, ...overrides,
+  })].join("\n");
+}
+
+test("merge requires evidence for the current head, target and target commit", () => {
+  assert.equal(decision(), "");
+  assert.match(decision({ pr: { baseRefName: "feat/other-task" } }), /target/);
+  assert.match(decision({ config: { flow: "release" }, expectedTarget: "release\/2027-01-04" }), /target/);
+  assert.match(decision({ headCommit: head.slice(0, 8) }), /--head-commit/);
+  assert.match(decision({ gateEvidence: null }), /gate/i);
+  for (const change of [{ base: head }, { target: "old" }, { head: base }]) {
+    assert.match(decision({ gateEvidence: { head, target: "main", base, ...change } }), /gate/i);
+  }
+  assert.match(decision({ text: body().replace("passed on " + head, "passed on " + base) }), /Gate/);
+  assert.match(decision({ text: body().replace("clean on " + head, "clean on " + base) }), /Review/);
+  assert.match(decision({ text: body().replace("passed on " + head, "failed on " + head) }), /Gate/);
+  assert.match(decision({ text: body().replace("clean on " + head, "clean") }), /Review/);
+});
+
+test("a named owner must approve the current revision when a checklist requires them", () => {
+  const config = { ownerGitHubLogin: "alex" };
+  const text = body(head, { needs: "For commit: " + head + "\n- [x] Check on phone" });
+  const approval = { author: { login: "Alex" }, state: "APPROVED", commit: { oid: head } };
+  const check = (...reviews) => decision({ text, config, pr: { reviews } });
+  assert.equal(decision({ text }), "");
+  assert.equal(decision({ config }), "");
+  assert.equal(check(approval), "");
+  for (const reviews of [[], [{ ...approval, commit: { oid: base } }], [{ ...approval, author: { login: "someone" } }],
+    [approval, { ...approval, state: "CHANGES_REQUESTED" }], [{ ...approval, state: "DISMISSED" }]]) {
+    assert.match(check(...reviews), /approval/i);
+  }
+});
+
+function fixture(t) {
+  const dir = mkdtempSync(join(tmpdir(), "cairn-pr-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const app = join(dir, "app");
+  mkdirSync(app);
+  const git = (...args) => execFileSync("git", args, { cwd: app, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  git("init", "-q", "-b", "main");
+  git("config", "user.email", "test@example.com");
+  git("config", "user.name", "Cairn");
+  git("init", "--bare", "-q", join(dir, "origin.git"));
+  git("remote", "add", "origin", join(dir, "origin.git"));
+  cpSync("template/scripts", join(app, "scripts"), { recursive: true });
+  writeFileSync(join(app, "harness.config.json"), JSON.stringify({ owner, highRiskPaths: ["^prices[.]csv$"], gate: { pr: [{ name: "check", run: "node -e 0" }] } }));
+  writeFileSync(join(app, "prices.csv"), "price");
+  writeFileSync(join(app, "left.test.mjs"), "old");
+  writeFileSync(join(app, "right.test.mjs"), "old");
+  git("add", ".");
+  git("commit", "-qm", "base");
+  const baseRefOid = git("rev-parse", "HEAD");
+  git("push", "-q", "origin", "main");
+  git("switch", "-qc", "fix/check-total");
+  writeFileSync(join(app, "left.test.mjs"), "new");
+  unlinkSync(join(app, "right.test.mjs"));
+  writeFileSync(join(app, "extra.test.mjs"), "new");
+  git("add", ".");
+  git("commit", "-qm", "test changes");
+  const headRefOid = git("rev-parse", "HEAD");
+  const block = ["left", "right"].map((n) => "TEST-CHANGE: FIXTURE-DRIFT\n  " + n + ".test.mjs\n  Updated data for the new API.").join("\n\n");
+  const pr = {
+    state: "OPEN", headRefName: "fix/check-total", baseRefName: "main", baseRefOid, headRefOid,
+    body: body(headRefOid, { block }),
+    files: [{ path: "left.test.mjs", changeType: "MODIFIED" }, { path: "right.test.mjs", changeType: "DELETED" }, { path: "extra.test.mjs", changeType: "ADDED" }],
+  };
+  writeFileSync(join(dir, "gh"), '#!/bin/sh\ncat "$PR_DATA"\n', { mode: 0o755 });
+  const command = readFileSync("template/.agents/skills/merge/SKILL.md", "utf8")
+    .match(/node scripts\/harness\/pr-check\.mjs --pr <n> --merge(?: --head-commit <sha>)?/)[0];
+  const check = (options = {}) => {
+    const data = join(dir, "pr.json");
+    writeFileSync(data, JSON.stringify({ ...pr, ...options }));
+    return spawnSync(process.execPath, command.replace("<n>", "1").replace("<sha>", options.headRefOid ?? headRefOid).split(" ").slice(1), {
+      cwd: app, encoding: "utf8", env: { ...process.env, PATH: dir + ":" + process.env.PATH, PR_DATA: data },
+    });
+  };
+  const gate = () => execFileSync(process.execPath, ["scripts/harness/gate.mjs", "pr"], { cwd: app, encoding: "utf8" });
+  return { git, app, check, gate, pr, block };
+}
+
+test("the documented merge command checks gate evidence and changed and deleted tests", (t) => {
+  const { check, gate, pr } = fixture(t);
+  assert.match(check().stderr, /gate/i);
+  gate();
+  const result = check();
+  assert.equal(result.status, 0, result.stderr);
+  for (const name of ["left", "right"]) {
+    assert.match(check({ body: pr.body.replace(name + ".test.mjs", "unrelated.test.mjs") }).stderr, new RegExp(name + ".test.mjs"));
+  }
+  assert.match(check({ baseRefOid: head }).stderr, /base|target/i);
+});
+
+test("only a trusted target review check can carry a review onto the new head", (t) => {
+  const { git, app, pr, gate, block, check } = fixture(t);
+  git("switch", "-q", "main");
+  writeFileSync(join(app, "other.txt"), "unrelated work");
+  git("add", ".");
+  git("commit", "-qm", "unrelated");
+  git("push", "-q", "origin", "main");
+  const baseRefOid = git("rev-parse", "HEAD");
+  git("switch", "-q", "fix/check-total");
+  assert.match(check().stderr, /target|base/i);
+  git("merge", "-q", "--no-edit", "main");
+  gate();
+  const headRefOid = git("rev-parse", "HEAD");
+  const text = body(headRefOid, { block, review: "carried from " + pr.headRefOid });
+  const valid = check({ baseRefOid, headRefOid, body: text });
+  assert.equal(valid.status, 0, valid.stderr);
+  writeFileSync(join(app, "scripts/harness/review-still-valid.mjs"), 'console.log("review still valid")');
+  const stale = check({ baseRefOid, headRefOid, body: text.replace(pr.headRefOid, pr.baseRefOid) });
+  assert.match(stale.stderr, /Review/);
+});
+
+test("only an owner-only PR may report failed checks, and an agent cannot merge it", () => {
+  const failure = body(head, { needs: "For commit: " + head + "\n- [ ] Alex merges: the release" })
+    .replace("passed on", "failed on").replace("clean on", "failed on");
+  assert.deepEqual(checkBody(failure, { owner }).problems, []);
+  assert.match(checkBody(failure.replace("Alex merges:", "Review:"), { owner }).problems.join(), /Gate/);
+  assert.match(decision({ text: failure.replace("[ ]", "[x]") }), /Gate/);
+  assert.match(decision({ info: {} }), /Gate/);
+});
+
+test("the merge check reads the PR target's configuration before the proposed changes", (t) => {
+  const { check, gate, git, app, pr, block } = fixture(t);
+  writeFileSync(join(app, "harness.config.json"), JSON.stringify({ owner: "Another owner", gate: { pr: [{ name: "check", run: "node -e 0" }] } }));
+  git("add", ".");
+  git("commit", "-qm", "change project owner");
+  gate();
+  const headRefOid = git("rev-parse", "HEAD");
+  const text = body(headRefOid, { block, needs: "For commit: " + headRefOid + "\n- [x] Read and approve: owner change" });
+  const files = [...pr.files, { path: "harness.config.json", changeType: "MODIFIED" }];
+  const result = check({ headRefOid, files, body: text });
+  assert.equal(result.status, 0, result.stderr);
+  const wrongOwner = check({ headRefOid, files, body: text.replace("Alex", "Another owner") });
+  assert.match(wrongOwner.stderr, /Needs Alex/);
+});
+
+test("an explicit --base must resolve and match the task target", (t) => {
+  const { app, git, pr } = fixture(t);
+  git("branch", "feat/other-task", "main");
+  const file = join(app, "body.md");
+  writeFileSync(file, pr.body);
+  const check = (target) => spawnSync(process.execPath,
+    ["scripts/harness/pr-check.mjs", "--body-file", file, "--base", target], { cwd: app, encoding: "utf8" });
+  assert.equal(check("main").status, 0);
+  assert.match(check("missing").stderr, /target/);
+  assert.match(check("feat/other-task").stderr, /target/);
+});
+
+test("the full merge diff includes both sides of a rename when checking sensitive paths", t => {
+  const { git, gate, check, block } = fixture(t);
+  git("mv", "prices.csv", "catalogue.csv");
+  git("commit", "-qm", "Move prices");
+  const headRefOid = git("rev-parse", "HEAD");
+  gate();
+  const files = [{ path: "catalogue.csv", changeType: "RENAMED" }];
+  const result = check({ files, headRefOid, body: body(headRefOid, { block }) });
+  assert.match(result.stderr, /high-risk paths.*prices\.csv/);
+  const needs = "For commit: " + headRefOid + "\n- [x] Read and approve: renamed prices";
+  const approved = check({ files, headRefOid, body: body(headRefOid, { block, needs }) });
+  assert.equal(approved.status, 0, approved.stderr);
+});
+
+test("a declared regression prevents an agent merge", () => {
+  const block = "TEST-CHANGE: REGRESSION\n  test/total.mjs\n  The product returns the wrong total.";
+  assert.match(decision({ text: body(head, { block }) }), /REGRESSION/);
+});

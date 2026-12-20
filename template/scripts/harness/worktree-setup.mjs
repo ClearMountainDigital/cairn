@@ -2,7 +2,7 @@
 /**
  * Sets up a checkout for work (docs/harness/hooks.md): run it in every new worktree.
  *
- * 1. Git hooks: points core.hooksPath at .githooks (worktree-scoped in a linked worktree).
+ * 1. Git hooks: respect setup choices and existing hooks before enabling .githooks.
  * 2. Env files: copies each file named in harness.config.json "envFiles" (default [".env"])
  *    from the main checkout when this checkout has none.
  * 3. Node packages: when there is a package.json and no node_modules, and the main checkout has
@@ -12,22 +12,21 @@
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { git, loadConfig, mainCheckout, repoRoot } from "./lib.mjs";
+import { loadConfig, mainCheckout, repoRoot } from "./lib.mjs";
+import { enableGitHooks } from "./git-hooks.mjs";
 
 const root = repoRoot();
 const main = mainCheckout(root);
 const config = loadConfig(root);
-const linked = (git(["rev-parse", "--absolute-git-dir"], { cwd: root }) ?? "").includes("/worktrees/");
 const say = (s) => process.stdout.write(`${s}\n`);
 
-if (existsSync(join(root, ".githooks"))) {
-  if (linked) {
-    git(["config", "extensions.worktreeConfig", "true"], { cwd: root });
-    git(["config", "--worktree", "core.hooksPath", ".githooks"], { cwd: root });
-  } else {
-    git(["config", "core.hooksPath", ".githooks"], { cwd: root });
+if (config.installation?.gitHooks !== false && existsSync(join(root, ".githooks"))) {
+  try {
+    say(enableGitHooks(root) ?? "git hooks: on (.githooks)");
+  } catch (error) {
+    console.error(error.message);
+    process.exit(1);
   }
-  say("git hooks: on (.githooks)");
 }
 
 for (const name of config.envFiles ?? [".env"]) {

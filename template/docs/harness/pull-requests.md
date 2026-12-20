@@ -13,7 +13,7 @@ The `pull-request` skill runs these steps in order. The short version:
 
 1. Run `node scripts/harness/gate.mjs pr --catch-up`. Its first lines name the target branch.
 2. Copy the template to a file outside the repository and fill in every part.
-3. Check it: `node scripts/harness/pr-check.mjs --body-file <file>`. Fix every problem it lists.
+3. Check it: `node scripts/harness/pr-check.mjs --body-file <file> --base <target>`. Fix every problem it lists.
 4. Open the pull request as one command, alone, with every value written out:
    `gh pr create --base <target> --title "<title>" --body-file /full/path/pr-body.md`.
 
@@ -71,12 +71,20 @@ save the media in the project's repository.
 
 A High risk pull request always has `- [ ] Read and approve: <why it is High risk>`.
 
-**A ticked box is {{OWNER}}'s approval, for the commit the `For commit:` line names.** After any
+**Each box applies to the commit on the `For commit:` line.** After any
 new commit, the agent unticks every box, sets `For commit:` to the new head, and asks again.
 Push before you name the commit.
 
 **An agent never ticks a box.** The check refuses a ticked box when an agent opens a pull
 request or changes its body.
+
+The box records a decision. GitHub's PR body does not identify who ticked it.
+To require a separate GitHub review for a PR with owner boxes, set `ownerGitHubLogin` in
+`harness.config.json` to the owner's login without `@`. Use a reviewer account distinct
+from the PR author. For an agent merge, the latest decision from that account must be an
+approval on the current commit. A new commit needs a new approval, even for a carried review.
+Configure `highRiskPaths` for files that should always require a decision. The agent and
+reviewer must still recognise other changes to billing, access or sign-in.
 
 An optional `## For {{OWNER}} to look at` section may follow, with plain points (never
 checkboxes) worth a look that do not stop the merge.
@@ -113,23 +121,49 @@ refused, because GitHub would close that issue.
 
 ### 6. Technical details
 
-Folded shut in `<details>`. `**Cause:**`, `**Change:**`, `**Tests:**`, `**Gate:**` and
-`**Review:**`. Gate and Review are required. A `TEST-CHANGE:` block goes here when the pull
-request changes or deletes a test (`docs/harness/testing.md`). Never write that the gate passed
-when you did not run it.
+Put the cause, change and tests in `<details>`. Use the full 40-character commit ID
+from `git rev-parse HEAD` in the following lines after the checks and review pass.
+
+```markdown
+**Gate:** passed on <full SHA>
+**Review:** clean on <full SHA>
+```
+
+If {{OWNER}} will merge a release personally and accepts an outstanding failure, keep the
+`{{OWNER}} merges:` box and use `failed on <full SHA>` for the affected Gate or Review line.
+Describe each failure and the owner's decision in QA/QC. An agent cannot merge this PR.
+
+If the only change since review was merging the target, you can write
+`**Review:** carried from <earlier full SHA>`. The merge check runs the target branch's
+`review-still-valid.mjs` on both commits. A fresh gate pass is always required.
+The Review line records the agent's report. A person still needs to judge the quality of
+the review and whether the evidence proves the result.
+
+For every changed or deleted test, write a separate block in Technical details.
+Choose a [test code](testing.md#the-seven-codes). Put the exact repository path and an
+explanation on separate indented lines. Use the old path for a renamed test.
+Write the block as plain text outside code fences and comments.
+
+```text
+TEST-CHANGE: BEHAVIOUR-CHANGED (#12)
+  tests/total.test.js
+  The expected amount now includes the delivery fee requested in issue #12.
+```
 
 ## The check
 
 ```bash
-node scripts/harness/pr-check.mjs --body-file <file>   # before gh pr create / edit
-node scripts/harness/pr-check.mjs --pr <n> --merge     # before an agent merge
+node scripts/harness/pr-check.mjs --body-file <file> --base <target>
+node scripts/harness/pr-check.mjs --pr <n> --merge --head-commit <sha>
 ```
 
-Merge mode reads the body, branches, head commit and changed files from GitHub, and refuses
-when: the body fails the format; a box is not ticked; a box says `{{OWNER}} merges`; the
-`For commit:` line is not the head commit; the risk is High, or a rules file changed, and
-`Read and approve` is not ticked; or the merge is one {{OWNER}} makes personally
-(`docs/harness/releases.md`, "Who merges").
+The first command checks the proposed body and local test changes against the named branch. The second needs GitHub CLI
+access and a checkout containing the PR head. It reads the PR from GitHub, refreshes the target
+from origin, compares the actual test changes between the two commits and checks that the head
+includes the current target. The rules and owner come from the target commit, even if the
+PR changes them. The owner merges Cairn's initial installation when the target has no rules yet. It also checks the gate result for those exact commits in the
+shared Git directory, the Review line and the [owner's decisions](releases.md#who-merges).
 
-The check reads the body only. It cannot tell whether a screenshot shows the right screen. The
-code review reads the pull request for that.
+If the local record is missing, run the PR gate again on the clean PR branch with origin
+available. Refresh stale evidence before asking for approval. After the check passes,
+use `gh pr merge <n> --merge --match-head-commit <sha>` with the same full PR head.

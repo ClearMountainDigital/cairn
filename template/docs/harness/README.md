@@ -9,6 +9,7 @@ Cairn ({{HARNESS_VERSION}}). The settings are in `harness.config.json`.
 | [branch-naming.md](branch-naming.md) | Branch and worktree names |
 | [releases.md](releases.md) | The flow, the two gates, CI, who merges, the review loop, hotfixes |
 | [pull-requests.md](pull-requests.md) | The pull request format and its check |
+| [change-reviewer.md](change-reviewer.md) | Review steps and project invariants |
 | [testing.md](testing.md) | The test rule, the seven codes, end-goal tests |
 | [hooks.md](hooks.md) | Git hooks and agent hooks |
 | [writing.md](writing.md) | How to write for users and for {{OWNER}} |
@@ -24,7 +25,7 @@ Cairn ({{HARNESS_VERSION}}). The settings are in `harness.config.json`.
 | `node scripts/harness/gate.mjs pr --catch-up` | The PR gate |
 | `node scripts/harness/gate.mjs release` | The release gate |
 | `node scripts/harness/pr-check.mjs --body-file <f>` | Checks a pull request body |
-| `node scripts/harness/pr-check.mjs --pr <n> --merge` | Checks a merge |
+| `node scripts/harness/pr-check.mjs --pr <n> --merge --head-commit <sha>` | Checks a merge |
 | `node scripts/harness/prove-red.mjs <tests> -- <cmd>` | Runs new tests against the old code |
 | `node scripts/harness/review-still-valid.mjs <reviewed> <head> <target>` | Says whether a review carries over |
 | `node scripts/harness/workspace.mjs status` | Checks the current checkout before edits |
@@ -41,5 +42,5 @@ Cairn ({{HARNESS_VERSION}}). The settings are in `harness.config.json`.
 | Who merges | `pr-check.mjs --merge`, run by the agent hook on every `gh pr merge` |
 | No bulk snapshot updates, no `--no-verify`, no direct push | the agent hook |
 | Test changes are declared | the `TEST-CHANGE:` rule; the `test-steward` reviewer |
-| The project's invariants | the `change-reviewer` reviewer |
+| The project's invariants | the shared [review instructions](change-reviewer.md) |
 | Everything | the code review, and {{OWNER}} |

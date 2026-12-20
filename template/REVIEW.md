@@ -23,6 +23,6 @@ reviewer what matters in this repository beyond ordinary bugs.
    (`rulesFiles` in `harness.config.json`) is High risk. Report it when the pull request does not
    say so.
 5. **Invariants.** When the change touches data, money or stock, check each invariant in
-   `.claude/agents/change-reviewer.md`, "The invariants".
+   `docs/harness/change-reviewer.md`, "The invariants".
 6. **Wording.** Text a user reads follows `docs/harness/writing.md`.
 <!-- harness:end -->

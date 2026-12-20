@@ -4,17 +4,17 @@
  *
  *   pr-check.mjs --body-file <file> [--base <target>]   before gh pr create / gh pr edit
  *   pr-check.mjs --pr <n>                               the body on GitHub, as above
- *   pr-check.mjs --pr <n> --merge [--head-commit <sha>] before an agent merge
+ *   pr-check.mjs --pr <n> --merge --head-commit <sha> before an agent merge
  *
  * Exit 0 passes, 1 fails (each problem printed), 2 could not check.
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { carryReview, changedPaths, evidenceProblems, mergeEvidence, targetConfig } from "./pr-evidence.mjs";
 import { git, isRulesFile, loadConfig, matchesAny, repoRoot, currentBranch, targetFor } from "./lib.mjs";
 
 const FORMAT_LINE = "<!-- harness-pr: 1 -->";
 const TEST_CODES = ["S-EXPECTED", "SELECTOR-DRIFT", "COUNTER-STANDARD", "BEHAVIOUR-CHANGED", "FIXTURE-DRIFT", "OWNER-DECISION", "REGRESSION"];
-const DEFAULT_TEST_FILES = "(^|/)(__tests__|tests?|e2e|spec)/|\\.(test|spec)\\.[a-z0-9]+$|_test\\.(go|py)$|(^|/)test_[^/]*\\.py$";
 const CHECKLIST = [
   "Requirements and proof", "Risk", "Security and privacy", "Works with what users run", "Undo", "Speed",
   "Accessibility", "Packages", "Release steps", "Live check", "Docs and announcement", "Known limits",
@@ -26,7 +26,8 @@ const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Removes comments, fenced code and inline code, so samples are not read as the body. */
 export function visibleText(body) {
-  return body
+  return body.replace(/\r\n/g, "\n")
+    .replace(/`([a-f0-9]{7,40})`/g, "$1")
     .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/^(```|~~~)[\s\S]*?^\1[^\n]*$/gm, "")
     .replace(/`[^`\n]*`/g, "");
@@ -138,20 +139,45 @@ export function checkBody(body, { owner, mode = "open", changedTests = [] }) {
   }
 
   const tech = get("Technical details");
-  for (const label of ["Gate", "Review"]) {
-    if (!new RegExp(`\\*\\*${label}:\\*\\*[ \\t]*\\S`).test(tech)) add(`Technical details needs a "**${label}:**" line with text.`);
-  }
+  const gate = [...tech.matchAll(/^\*\*Gate:\*\*[ \t]*([^\n]*)$/gm)];
+  const review = [...tech.matchAll(/^\*\*Review:\*\*[ \t]*([^\n]*)$/gm)];
+  const gateResult = /^passed on ([a-f0-9]{40})\.?$/i.exec(gate[0]?.[1].trim());
+  const reviewResult = /^(clean on|carried from) ([a-f0-9]{40})\.?$/i.exec(review[0]?.[1].trim());
+  info.gate = gateResult?.[1];
+  info.review = reviewResult?.[2];
+  info.carry = reviewResult?.[1].toLowerCase() === "carried from";
+  const ownerOnly = mode === "open" && needBoxes.some((b) => merges.test(b.label));
+  const reportedFailure = (line) => ownerOnly && /^failed on [a-f0-9]{40}\.?$/i.test(line?.[1].trim());
+  if (gate.length !== 1 || (!info.gate && !reportedFailure(gate[0]))) add("Technical details needs one **Gate:** passed on <full SHA> line.");
+  if (review.length !== 1 || (!info.review && !reportedFailure(review[0]))) add("Technical details needs one **Review:** clean on <full SHA> or carried from <full SHA> line.");
 
   // A closing word before an issue number closes it on GitHub; only the Issues line may do that.
   const withoutIssues = body.replace(/^- \*\*Issues:\*\*.*$/m, "");
   const closing = /\b(close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+#\d+/i.exec(withoutIssues);
   if (closing) add(`"${closing[0]}" outside the Issues line would close that issue. Write "follow-up #<n>" or move it to Issues.`);
 
-  // TEST-CHANGE blocks.
-  const declared = [...body.matchAll(/TEST-CHANGE:\s*([A-Z-]+)/g)].map((m) => m[1]);
-  for (const code of declared) if (!TEST_CODES.includes(code)) add(`"TEST-CHANGE: ${code}" is not one of: ${TEST_CODES.join(", ")}.`);
+  // A filename in the summary or Tests line is not an explanation of a change.
+  const declared = new Set();
+  const lines = tech.split("\n");
+  for (const [index, line] of lines.entries()) {
+    if (!/^TEST-CHANGE:/.test(line)) continue;
+    const [, code, issue] = /^TEST-CHANGE:[ \t]+([A-Z-]+)(?:[ \t]+\(#(\d+)\))?\s*$/.exec(line) ?? [];
+    if (!TEST_CODES.includes(code)) {
+      add(`"${line}" is not one of: ${TEST_CODES.join(", ")}.`);
+      continue;
+    }
+    if (mode === "merge" && code === "REGRESSION") add("A REGRESSION must be resolved before merging.");
+    if (code === "BEHAVIOUR-CHANGED" && !issue) add("TEST-CHANGE: BEHAVIOUR-CHANGED needs an issue number (#123).");
+    const path = /^\s+(\S.*)$/.exec(lines[index + 1] ?? "")?.[1].trim();
+    const reason = /^\s+(\S.*)$/.exec(lines[index + 2] ?? "")?.[1].trim();
+    if (!path || !reason || /^None\b/i.test(reason) || changedTests.includes(reason)) {
+      add("Each TEST-CHANGE: block needs an indented test path and an indented reason on separate lines.");
+      continue;
+    }
+    declared.add(path);
+  }
   for (const file of changedTests) {
-    if (!body.includes(file)) add(`The test ${file} changed or was deleted, so a TEST-CHANGE: block must name it (docs/harness/testing.md).`);
+    if (!declared.has(file)) add(`The test ${file} changed or was deleted, so a TEST-CHANGE: block must name it (docs/harness/testing.md).`);
   }
 
   for (const b of needBoxes) {
@@ -160,35 +186,27 @@ export function checkBody(body, { owner, mode = "open", changedTests = [] }) {
   return { problems, info };
 }
 
-/** The tests the branch changed or deleted (not added) since it left its target. */
-function changedTestFiles(config, base) {
-  const out = git(["-c", "core.quotePath=false", "diff", "--name-only", "--diff-filter=MDR", base]) ?? "";
-  const pattern = config.testFiles ?? DEFAULT_TEST_FILES;
-  return out.split("\n").filter(Boolean).filter((f) => new RegExp(pattern).test(f));
-}
-
 function gh(args) {
   return execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 60_000 });
 }
 
 /** The merge rules: returns the problems that make this merge the owner's. */
-export function mergeProblems({ pr, info, config, headCommit }) {
+export function mergeProblems(options) {
+  const { pr, config } = options;
+  const info = options.info ?? {};
   const owner = config.owner;
-  const problems = [];
+  const problems = evidenceProblems({ ...options, info });
+  if (!Array.isArray(info.boxes) || !info.risk) return [...problems, "Missing PR checklist or risk assessment."];
   const add = (p) => problems.push(p);
   const base = pr.baseRefName;
   const head = pr.headRefName;
   const main = config.defaultBranch;
   if (pr.state && pr.state !== "OPEN") add(`The pull request is ${pr.state}, not open.`);
-  if (!headCommit) add("Every agent merge names the reviewed commit: add --match-head-commit <sha>.");
-  else if (!pr.headRefOid.startsWith(headCommit) && !headCommit.startsWith(pr.headRefOid)) {
-    add(`--match-head-commit ${headCommit} is not the pull request's head commit ${pr.headRefOid}.`);
-  }
   for (const b of info.boxes) {
     if (new RegExp(`^${escape(owner)} merges\\b`, "i").test(b.label)) add(`"${b.label}": ${owner} merges this one.`);
     else if (!b.ticked) add(`The box "${b.label}" is not ticked. Tell ${owner} and wait.`);
   }
-  if (info.boxes.length && info.forCommit && !pr.headRefOid.startsWith(info.forCommit)) {
+  if (info.boxes.length && (!info.forCommit || !pr.headRefOid.startsWith(info.forCommit))) {
     add(`"For commit: ${info.forCommit}" is not the head commit ${pr.headRefOid}. Untick, update the line, and ask ${owner} again.`);
   }
   const files = (pr.files ?? []).map((f) => f.path);
@@ -217,7 +235,7 @@ function main() {
     return i >= 0 ? args[i + 1] : undefined;
   };
   const root = repoRoot();
-  const config = loadConfig(root);
+  let config;
   const bodyFile = value("--body-file");
   const prNumber = value("--pr");
   const merge = args.includes("--merge");
@@ -227,7 +245,8 @@ function main() {
 
   try {
     if (prNumber) {
-      pr = JSON.parse(gh(["pr", "view", prNumber, "--json", "body,headRefOid,baseRefName,headRefName,files,state"]));
+      const fields = "body,headRefOid,baseRefOid,baseRefName,headRefName,state";
+      pr = JSON.parse(gh(["pr", "view", prNumber, "--json", merge ? fields + ",reviews" : fields]));
       body = pr.body;
     } else if (bodyFile) {
       body = readFileSync(bodyFile, "utf8");
@@ -240,23 +259,41 @@ function main() {
     process.exit(2);
   }
 
+  if (pr && value("--base") && value("--base") !== pr.baseRefName) throw new Error("--base must match the PR target.");
   let changedTests = [];
-  if (!merge) {
+  let evidence;
+  let expectedTarget;
+  if (merge) {
+    if (!pr) throw new Error("--merge needs --pr <n>.");
+    evidence = mergeEvidence(pr);
+    config = evidence.config;
+    // Compare the exact GitHub commits. This also covers deleted paths and large file lists.
+    const diff = changedPaths(config, pr.baseRefOid, pr.headRefOid);
+    changedTests = diff.tests;
+    pr.files = diff.files;
+  } else {
+    config = loadConfig(root);
     const branch = pr?.headRefName ?? currentBranch();
     const target = value("--base") ?? pr?.baseRefName ?? targetFor(branch, config);
-    const ref = git(["rev-parse", "--verify", "--quiet", `origin/${target}`]) ? `origin/${target}` : target;
-    const base = git(["merge-base", ref, "HEAD"]);
-    if (base && (!pr || currentBranch() === pr.headRefName)) changedTests = changedTestFiles(config, base);
+    const resolve = (ref) => git(["rev-parse", "--verify", "--quiet", "--end-of-options", ref + "^{commit}"]);
+    const targetCommit = resolve("refs/remotes/origin/" + target) ?? resolve("refs/heads/" + target);
+    if (value("--base") && !targetCommit) throw new Error("Fetch the requested target before checking this PR.");
+    if (targetCommit) config = targetConfig(targetCommit) ?? config;
+    expectedTarget = targetFor(branch, config);
+    const base = targetCommit && git(["merge-base", targetCommit, "HEAD"]);
+    if (base && (!pr || currentBranch() === pr.headRefName)) changedTests = changedPaths(config, base).tests;
   }
 
   const { problems: bodyProblems, info } = checkBody(body, { owner: config.owner, mode: merge ? "merge" : "open", changedTests });
   problems.push(...bodyProblems);
+  if (!merge && value("--base") && value("--base") !== expectedTarget) {
+    // The owner takes release backports and merges from a separate checkout.
+    const ownerMerge = info.boxes.some((box) => new RegExp(`^${escape(config.owner)} merges\\b`, "i").test(box.label));
+    if (!ownerMerge || config.flow !== "release") problems.push("Expected PR target " + expectedTarget + ".");
+  }
   if (merge) {
-    if (!pr) {
-      console.error("pr-check: --merge needs --pr <n>.");
-      process.exit(2);
-    }
-    problems.push(...mergeProblems({ pr, info, config, headCommit: value("--head-commit") }));
+    const reviewCarried = info.carry && carryReview(pr.baseRefOid, evidence.expectedTarget, info.review, pr.headRefOid);
+    problems.push(...mergeProblems({ pr, info, headCommit: value("--head-commit"), reviewCarried, ...evidence }));
   }
 
   if (problems.length) {
@@ -267,4 +304,11 @@ function main() {
   console.log(merge ? "pr-check: the merge is allowed." : "pr-check: the body passes.");
 }
 
-if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("pr-check.mjs")) main();
+if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("pr-check.mjs")) {
+  try {
+    main();
+  } catch (error) {
+    console.error("pr-check: " + error.message);
+    process.exitCode = 2;
+  }
+}

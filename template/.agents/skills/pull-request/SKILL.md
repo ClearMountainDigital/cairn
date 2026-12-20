@@ -49,7 +49,7 @@ gate records the pass.
 Run a code review of the branch against its target at a high effort level. It follows
 `REVIEW.md`. For a change to data,
 money or the project's invariants, also run the `change-reviewer` agent (Claude Code) or follow
-`.claude/agents/change-reviewer.md` yourself (Codex). Fix each confirmed important finding and go
+`docs/harness/change-reviewer.md` yourself (Codex). Fix each confirmed important finding and go
 back to step 3. The full loop is in `docs/harness/releases.md`, "The review loop".
 
 **Done when** a review of the head commit has no confirmed important finding.
@@ -57,10 +57,13 @@ back to step 3. The full loop is in `docs/harness/releases.md`, "The review loop
 ## 5. Body
 
 Copy `.github/PULL_REQUEST_TEMPLATE.md` to a file outside the repository. Fill in every part.
-Name the head commit in `For commit:` when "Needs <owner>" has boxes. Then:
+Get the full head commit with `git rev-parse HEAD`. Write `**Gate:** passed on <full SHA>`
+and `**Review:** clean on <full SHA>` after both pass. Use that same commit in `For commit:`
+when "Needs <owner>" has boxes. For each changed or deleted test, include its own
+`TEST-CHANGE:` code, exact path and reason in Technical details. Then:
 
 ```bash
-node scripts/harness/pr-check.mjs --body-file <full path>
+node scripts/harness/pr-check.mjs --body-file <full path> --base <target>
 ```
 
 **Done when** the check passes.
