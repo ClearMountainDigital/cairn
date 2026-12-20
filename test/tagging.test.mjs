@@ -16,6 +16,9 @@ function repository(t) {
   const cwd = mkdtempSync(join(tmpdir(), "cairn-tags-"));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const env = { ...process.env, ...identity };
+  // Fixture hooks must check their own branch, independent of the outer CI job.
+  delete env.GITHUB_HEAD_REF;
+  delete env.BRANCH_NAME;
   const git = (...args) => execFileSync("git", args, { cwd, env, encoding: "utf8" }).trim();
   const node = (script, args = [], options = {}) =>
     spawnSync(process.execPath, [script, ...args], { cwd, env: { ...env, ...options }, encoding: "utf8" });

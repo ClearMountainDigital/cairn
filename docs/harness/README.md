@@ -2,7 +2,7 @@
 
 This folder describes how work moves through Cairn: how branches are named, what is checked
 before a pull request, who merges, and how agents are kept to the rules. It is installed by
-Cairn (v2.0.0). The settings are in `harness.config.json`.
+Cairn (v3.0.0). The settings are in `harness.config.json`.
 
 | Page | Covers |
 | --- | --- |

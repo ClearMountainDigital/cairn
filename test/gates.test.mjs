@@ -10,6 +10,10 @@ import * as detection from "../lib/detect.mjs";
 const setup = fileURLToPath(new URL("../setup.mjs", import.meta.url));
 const env = { ...process.env, GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.com",
   GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.com", PYTHONDONTWRITEBYTECODE: "1" };
+// Fixture hooks must check their own branch, independent of the outer CI job.
+delete env.GITHUB_HEAD_REF;
+delete env.BRANCH_NAME;
+
 for (const name of ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "NODE_TEST_CONTEXT", "GATE_BASE"]) delete env[name];
 
 function project(t, pkg = {}, files = {}, gate = {}) {

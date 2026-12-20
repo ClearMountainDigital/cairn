@@ -52,4 +52,5 @@ directory.
 
 Review the artifacts, commit the files you want to keep, and use links pinned to that commit
 in the PR's **Proof** section. Replace the relative links in `proof.md` with those links,
-describe what each image shows, and include the walkthrough steps and observed result.
+keep "desktop" and "phone" in the image descriptions and fill in the `**Walkthrough:**`
+line with the steps and observed result. Put independent reproduction steps in How to Test.

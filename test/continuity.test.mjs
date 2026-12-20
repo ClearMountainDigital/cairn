@@ -11,6 +11,10 @@ const env = {
   ...process.env, GIT_AUTHOR_NAME: "Test", GIT_COMMITTER_NAME: "Test",
   GIT_AUTHOR_EMAIL: "test@example.invalid", GIT_COMMITTER_EMAIL: "test@example.invalid",
 };
+// Fixture hooks must check their own branch, independent of the outer CI job.
+delete env.GITHUB_HEAD_REF;
+delete env.BRANCH_NAME;
+
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), "cairn-continuity-"));
   t.after(() => rmSync(dir, { force: true, recursive: true }));

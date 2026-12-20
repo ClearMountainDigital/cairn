@@ -15,6 +15,12 @@ function body(sha = head, options = {}) {
     .replace(/<!--(?! harness-pr:)[\s\S]*?-->/g, "")
     .replace("**Before:**", "**Before:** Total was wrong.")
     .replace("**Now:**", "**Now:** Total is correct.")
+    .replace("## Motivation & Context", "## Motivation & Context\nCustomers need accurate totals.")
+    .replace(/^-$/m, "- Correct the rounding calculation.")
+    .replace("1.\n\n**Expected result:**", "1. Open checkout.\n\n**Expected result:** The total matches the cart.")
+    .replace("**Cause:**", "**Cause:** Rounding error.")
+    .replace("**Change:**", "**Change:** Round after summing.")
+    .replace("**Tests:**", "**Tests:** Checkout totals.")
     .replace("Screen change:", "Screen change: no, rounding fix.")
     .replace("## Needs {{OWNER}}", "## Needs Alex\n" + (options.needs ?? "None"))
     .replace("### Checked by machine", "### Checked by machine\n- Ran tests.")
@@ -32,7 +38,7 @@ test("a changed test needs a code, exact path and explanation within Technical d
   const valid = "TEST-CHANGE: BEHAVIOUR-CHANGED (#12)\n  " + path + "\n  Fixed the expected total.";
   assert.deepEqual(check(valid), []);
   for (const block of [
-    "**Tests:** " + path, valid.replace(path, path + "x"), valid.replace("Fixed the expected total.", ""),
+    "**Tests:** " + path, valid.replace(path, path + "x"), valid.replace("Fixed the expected total.", "`sample only`"), valid.replace("Fixed the expected total.", ""),
     valid.replace(" (#12)", ""), "<!-- " + valid + " -->", valid.replace("BEHAVIOUR-CHANGED", "UNLISTED"),
   ]) assert.match(check(block).join(), /TEST-CHANGE/, block);
   const elsewhere = body().replace("## QA/QC", valid + "\n## QA/QC");
@@ -210,4 +216,26 @@ test("the full merge diff includes both sides of a rename when checking sensitiv
 test("a declared regression prevents an agent merge", () => {
   const block = "TEST-CHANGE: REGRESSION\n  test/total.mjs\n  The product returns the wrong total.";
   assert.match(decision({ text: body(head, { block }) }), /REGRESSION/);
+});
+
+test("the GitHub format job checks target policy, test declarations and the current revision", (t) => {
+  const { app, pr } = fixture(t);
+  const event = join(app, "event.json");
+  const check = (text) => {
+    writeFileSync(event, JSON.stringify({ pull_request: {
+      body: text, base: { sha: pr.baseRefOid, ref: "main" }, head: { sha: pr.headRefOid, ref: pr.headRefName },
+    } }));
+    return spawnSync(process.execPath, [join(process.cwd(), "scripts/check-pr.mjs"), "--event", event],
+      { cwd: app, encoding: "utf8" });
+  };
+  const valid = check(pr.body);
+  assert.equal(valid.status, 0, valid.stderr);
+  assert.match(check(pr.body.replace("Needs Alex", "Needs Chris")).stderr, /Needs Alex/);
+  assert.match(check(pr.body.replace("right.test.mjs", "other.test.mjs")).stderr, /right.test.mjs/);
+  assert.match(check(pr.body.replace("passed on " + pr.headRefOid, "passed on " + base)).stderr, /Gate/);
+  assert.match(check(pr.body.replace("clean on " + pr.headRefOid, "clean on " + base)).stderr, /Review/);
+  const approved = pr.body.replace("## Needs Alex\nNone", "## Needs Alex\nFor commit: " + pr.headRefOid + "\n- [x] Check the total");
+  assert.equal(check(approved).status, 0);
+  assert.match(check(approved.replace("For commit: " + pr.headRefOid, "For commit: " + base)).stderr, /For commit/);
+  assert.equal(check(null).status, 1);
 });

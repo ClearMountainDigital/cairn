@@ -57,6 +57,11 @@ back to step 3. The full loop is in `docs/harness/releases.md`, "The review loop
 ## 5. Body
 
 Copy `.github/PULL_REQUEST_TEMPLATE.md` to a file outside the repository. Fill in every part.
+Explain the motivation and list the key changes. Give numbered steps and the expected result
+for independent testing. Record actual results in QA/QC. Describe risk and rollback separately.
+Check the diff for edge-case coverage, documentation and API updates, debug output, commented-out
+code and secrets. Record the review outcome in Technical details.
+
 Get the full head commit with `git rev-parse HEAD`. Write `**Gate:** passed on <full SHA>`
 and `**Review:** clean on <full SHA>` after both pass. Use that same commit in `For commit:`
 when "Needs <owner>" has boxes. For each changed or deleted test, include its own

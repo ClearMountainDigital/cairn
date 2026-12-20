@@ -190,6 +190,18 @@ node scripts/harness/worktree-setup.mjs
 node scripts/harness/gate.mjs pr --catch-up
 ```
 
+Cairn uses the [same PR format](.github/PULL_REQUEST_TEMPLATE.md) it installs. Follow the
+[section guide](docs/harness/pull-requests.md) and check the completed body from the root.
+
+```bash
+npm run check:pr -- /path/to/pr-body.md --base main
+```
+
+The installed validator checks changed and deleted tests against the target branch.
+GitHub checks the body on open, edit, reopen, new commits and readiness for review.
+After pushing, update the evidence and any owner decisions for the new commit.
+The format job accepts existing owner ticks. The merge check verifies approval and local gate evidence.
+
 When changing the installer or [templates](template/), [bump the version](docs/setup-reference.md)
 and run `node setup.mjs --target . --update --yes`. Review and commit the refreshed files
 with the change. The test suite compares them with a fresh installation. GitHub runs

@@ -1,6 +1,6 @@
 {
   "name": "cairn",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "Rules, gates, hooks and skills for agent-driven development, for Claude Code and Codex.",
   "type": "module",
   "private": true,
@@ -14,6 +14,7 @@
     "setup": "node setup.mjs",
     "test": "node --test test/*.test.mjs",
     "test:browser": "node --test test/browser/*.test.mjs",
+    "check:pr": "node scripts/harness/pr-check.mjs --body-file",
     "check:version": "node scripts/check-version.mjs"
   },
   "devDependencies": {

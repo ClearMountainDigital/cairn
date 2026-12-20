@@ -128,7 +128,7 @@ async function capture(browser, output, view, phase, url, { video, scenario, rea
 }
 
 function proof(views, before, video) {
-  const lines = ["Screen change: yes", "", "<!-- Add the end-goal test steps and what the user sees. -->", ""];
+  const lines = ["Screen change: yes", "", "**Walkthrough:** <!-- Add the end-goal test steps and what the user sees. -->", ""];
   for (const { name } of views) {
     if (before) lines.push(`![Before at ${name} width](./before-${name}.png)`, "");
     lines.push(`![After at ${name} width](./after-${name}.png)`, "");

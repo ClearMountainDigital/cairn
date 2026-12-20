@@ -13,24 +13,27 @@ import { readFileSync } from "node:fs";
 import { carryReview, changedPaths, evidenceProblems, mergeEvidence, targetConfig } from "./pr-evidence.mjs";
 import { git, isRulesFile, loadConfig, matchesAny, repoRoot, currentBranch, targetFor } from "./lib.mjs";
 
-const FORMAT_LINE = "<!-- harness-pr: 1 -->";
+const FORMAT_LINE = "<!-- harness-pr: 2 -->";
 const TEST_CODES = ["S-EXPECTED", "SELECTOR-DRIFT", "COUNTER-STANDARD", "BEHAVIOUR-CHANGED", "FIXTURE-DRIFT", "OWNER-DECISION", "REGRESSION"];
-const CHECKLIST = [
-  "Requirements and proof", "Risk", "Security and privacy", "Works with what users run", "Undo", "Speed",
-  "Accessibility", "Packages", "Release steps", "Live check", "Docs and announcement", "Known limits",
-  "What could break", "Database changes", "Issues",
-];
+const FIELDS = {
+  "Risk & Rollback": ["Risk", "What could break", "Undo", "Release steps", "Live check"],
+  Checklist: [
+    "Requirements and proof", "Security and privacy", "Works with what users run", "Speed",
+    "Accessibility", "Packages", "Docs and announcement", "Known limits", "Database changes", "Issues",
+  ],
+};
 const NEVER_NONE = new Set(["Requirements and proof", "Undo"]);
 
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Removes comments, fenced code and inline code, so samples are not read as the body. */
-export function visibleText(body) {
-  return body.replace(/\r\n/g, "\n")
+export function visibleText(body, inline = "") {
+  return body
+    .replace(/\r\n?/g, "\n")
     .replace(/`([a-f0-9]{7,40})`/g, "$1")
     .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/^(```|~~~)[\s\S]*?^\1[^\n]*$/gm, "")
-    .replace(/`[^`\n]*`/g, "");
+    .replace(/`[^`\n]*`/g, inline);
 }
 
 /** Splits a body into its ## sections, in order. */
@@ -69,28 +72,48 @@ export function riskLevel(answer) {
 export function checkBody(body, { owner, mode = "open", changedTests = [] }) {
   const problems = [];
   const add = (p) => problems.push(p);
-  if (!body.trimStart().startsWith(FORMAT_LINE)) add(`The body must start with the line ${FORMAT_LINE}.`);
+  if (body.trimStart().split(/\r?\n/, 1)[0].trimEnd() !== FORMAT_LINE) add(`The body must start with the line ${FORMAT_LINE}.`);
 
   const text = visibleText(body);
   const all = sections(text);
   const needsTitle = `Needs ${owner}`;
   const lookTitle = `For ${owner} to look at`;
-  const order = ["Summary", "Proof", needsTitle, "QA/QC", "Checklist", "Technical details"];
-  const titles = all.map((s) => s.title).filter((t) => t !== lookTitle);
+  const order = ["Summary", "Motivation & Context", "Key Changes", "Proof", "How to Test",
+    needsTitle, "Risk & Rollback", "QA/QC", "Checklist", "Technical details"];
+  const titles = all.map((s) => s.title);
+  if (titles.includes(lookTitle)) order.splice(order.indexOf(needsTitle) + 1, 0, lookTitle);
   if (titles.join("|") !== order.join("|")) {
     add(`The sections must be, in this order: ${order.map((t) => `"## ${t}"`).join(", ")}` +
       ` (optional "## ${lookTitle}" after "${needsTitle}"). Found: ${titles.map((t) => `"${t}"`).join(", ") || "none"}.`);
   }
   const get = (title) => all.find((s) => s.title === title)?.text ?? "";
-  for (const t of order) if (all.some((s) => s.title === t) && get(t) === "") add(`"## ${t}" is empty. Write "None" when it does not apply.`);
+  for (const t of order) if (all.some((s) => s.title === t) && get(t) === "") add(`"## ${t}" is empty. Fill in the section.`);
 
   const summary = get("Summary");
   for (const label of ["Before", "Now"]) {
     if (!new RegExp(`\\*\\*${label}:\\*\\*[ \\t]*\\S`).test(summary)) add(`Summary needs a "**${label}:**" line with text after it.`);
   }
 
+  if (/^None\b/i.test(get("Motivation & Context"))) add("Motivation & Context needs a reason.");
+  if (!/^[-*] +(?!None\b)\S/im.test(get("Key Changes"))) add("Key Changes needs a bullet describing the change.");
+  // A numbered step can consist solely of an inline command. Leave the evidence parser unchanged.
+  const steps = sections(visibleText(body, "inline-code")).find(s => s.title === "How to Test")?.text ?? "";
+  if (!/^1\. +(?!None\b)\S/im.test(steps)) add("How to Test needs numbered steps starting at 1.");
+  if (!/^\*\*Expected result:\*\*[ \t]+(?!None\b)\S/im.test(steps)) add("How to Test needs **Expected result:** with an observable outcome.");
+
   const proof = get("Proof");
-  if (proof && !/^Screen change: (yes|no, \S.*)$/m.test(proof)) add('Proof must have the line "Screen change: yes" or "Screen change: no, <the reason>".');
+  if (!/^Screen change: (yes|no, \S.*)$/m.test(proof) || (proof.match(/^Screen change:/gm) ?? []).length !== 1) add('Proof must have the line "Screen change: yes" or "Screen change: no, <the reason>".');
+
+  if (/^Screen change: yes$/m.test(proof)) {
+    const images = [...proof.matchAll(/!\[([^\]\n]+)\]\(\S+?\)/g)].map((m) => m[1]);
+    if (images.length < 2) add("Proof needs separate desktop and phone screenshots.");
+    for (const width of ["desktop", "phone"]) {
+      if (!images.some((alt) => new RegExp(`\\b${width}\\b`, "i").test(alt))) {
+        add(`Proof needs a Markdown screenshot with "${width}" in its alt text.`);
+      }
+    }
+    if (!/^\*\*Walkthrough:\*\*[ \t]+(?!None\b)\S/im.test(proof)) add("Proof needs **Walkthrough:** with steps and the observed result.");
+  }
 
   const needs = get(needsTitle);
   const needBoxes = boxes(needs);
@@ -101,7 +124,9 @@ export function checkBody(body, { owner, mode = "open", changedTests = [] }) {
     if (!fc) add(`"${needsTitle}" has boxes, so it needs a "For commit: <head commit>" line.`);
     else info.forCommit = fc[1];
   }
-  if (boxes(get(lookTitle)).length) add(`"${lookTitle}" holds plain points, never checkboxes.`);
+  for (const section of all) {
+    if (section.title !== needsTitle && boxes(section.text).length) add(`Only "${needsTitle}" may contain checkboxes.`);
+  }
   const merges = new RegExp(`^${escape(owner)} merges\\b`, "i");
   for (const b of needBoxes) {
     if (!merges.test(b.label) && new RegExp(`${escape(owner)} merges`, "i").test(b.label)) {
@@ -116,29 +141,34 @@ export function checkBody(body, { owner, mode = "open", changedTests = [] }) {
     else if (!m[1].trim()) add(`"### ${h}" is empty.`);
   }
 
-  const checklist = get("Checklist");
   const answers = {};
-  for (const item of CHECKLIST) {
-    const m = new RegExp(`^- \\*\\*${escape(item)}:\\*\\*[ \\t]*(.*)$`, "m").exec(checklist);
-    if (!m || !m[1].trim()) {
-      add(`Checklist: "- **${item}:**" needs an answer.`);
-      continue;
+  for (const [section, items] of Object.entries(FIELDS)) {
+    for (const item of items) {
+      const m = new RegExp(`^- \\*\\*${escape(item)}:\\*\\*[ \\t]*(.*)$`, "m").exec(get(section));
+      if (!m || !m[1].trim()) {
+        add(`${section}: "- **${item}:**" needs an answer.`);
+        continue;
+      }
+      answers[item] = m[1].trim();
+      if (NEVER_NONE.has(item) && /^None\b/i.test(answers[item])) add(`${section}: "${item}" is never "None".`);
     }
-    answers[item] = m[1].trim();
-    if (NEVER_NONE.has(item) && /^None\b/i.test(answers[item])) add(`Checklist: "${item}" is never "None".`);
   }
   if (answers.Risk) {
     info.risk = riskLevel(answers.Risk);
-    if (!info.risk) add('Checklist: "Risk" starts with Low, Medium or High, then the reason.');
+    if (!/^(Low|Medium|High)\b[\s,:.()-]+\w/i.test(answers.Risk)) add('Risk & Rollback: "Risk" starts with Low, Medium or High, then the reason.');
     if (info.risk === "High" && !needBoxes.some((b) => /^Read and approve\b/i.test(b.label))) {
       add(`Risk is High, so "${needsTitle}" needs a "- [ ] Read and approve: <why>" box.`);
     }
     if (info.risk !== "Low" && answers["Live check"] && /^None\b/i.test(answers["Live check"])) {
-      add('Checklist: "Live check" is required for Medium and High risk.');
+      add('Risk & Rollback: "Live check" is required for Medium and High risk.');
     }
   }
 
   const tech = get("Technical details");
+  for (const label of ["Cause", "Change", "Tests"]) {
+    if (!new RegExp(`\\*\\*${label}:\\*\\*[ \\t]*\\S`).test(tech)) add(`Technical details needs a "**${label}:**" line with text.`);
+  }
+
   const gate = [...tech.matchAll(/^\*\*Gate:\*\*[ \t]*([^\n]*)$/gm)];
   const review = [...tech.matchAll(/^\*\*Review:\*\*[ \t]*([^\n]*)$/gm)];
   const gateResult = /^passed on ([a-f0-9]{40})\.?$/i.exec(gate[0]?.[1].trim());

@@ -14,6 +14,9 @@ const work = mkdtempSync(join(tmpdir(), "harness-test-"));
 after(() => rmSync(work, { recursive: true, force: true }));
 
 const env = { ...process.env, GIT_AUTHOR_NAME: "T", GIT_AUTHOR_EMAIL: "t@e.x", GIT_COMMITTER_NAME: "T", GIT_COMMITTER_EMAIL: "t@e.x" };
+// Fixture hooks must check their own branch, independent of the outer CI job.
+delete env.GITHUB_HEAD_REF;
+delete env.BRANCH_NAME;
 delete env.NODE_TEST_CONTEXT; // the projects run node --test themselves
 for (const k of Object.keys(env)) if (k.startsWith("GIT_DIR") || k === "GIT_INDEX_FILE" || k === "GIT_WORK_TREE") delete env[k];
 const sh = (cwd, cmd, args, opts = {}) => spawnSync(cmd, args, { cwd, env, encoding: "utf8", ...opts });
@@ -46,20 +49,42 @@ function makeProject(name, { flow = "release", files = {} } = {}) {
 }
 
 const HEAD_SHA = "abc1234def".repeat(4);
-const GOOD_BODY = `<!-- harness-pr: 1 -->
+const GOOD_BODY = `<!-- harness-pr: 2 -->
 
 ## Summary
 
 **Before:** The total was wrong.
 **Now:** The total is right.
 
+## Motivation & Context
+
+Customers need the correct amount before they pay.
+
+## Key Changes
+
+- Correct the sum calculation.
+
 ## Proof
 
 Screen change: no, a calculation only
 
+## How to Test
+
+1. \`npm test\`
+
+**Expected result:** The sum test passes.
+
 ## Needs Chris
 
 None
+
+## Risk & Rollback
+
+- **Risk:** Low, one function.
+- **Undo:** Revert this PR.
+- **Release steps:** None
+- **Live check:** None
+- **What could break:** None
 
 ## QA/QC
 
@@ -74,18 +99,13 @@ None
 ## Checklist
 
 - **Requirements and proof:** the sum test proves it.
-- **Risk:** Low, one function.
 - **Security and privacy:** None
 - **Works with what users run:** yes
-- **Undo:** Revert this PR.
 - **Speed:** None
 - **Accessibility:** None
 - **Packages:** None
-- **Release steps:** None
-- **Live check:** None
 - **Docs and announcement:** None
 - **Known limits:** None
-- **What could break:** None
 - **Database changes:** None
 - **Issues:** Fixes #12
 
@@ -510,6 +530,43 @@ describe("pull request check", () => {
     assert.equal(r.status, 0, r.stderr);
   });
 
+  test("hybrid sections require substantive answers in the right place", () => {
+    for (const [from, to, expected] of [
+      ["harness-pr: 2", "harness-pr: 1", /harness-pr: 2/],
+      ["Customers need the correct amount before they pay.", "<!-- why -->", /Motivation/],
+      ["- Correct the sum calculation.", "None", /Key Changes/],
+      ["1. `npm test`", "Run checks", /How to Test/],
+      ["The sum test passes.", "", /Expected result/],
+      ["Low, one function.", "Medium, totals.", /Live check/],
+      ["Low, one function.", "Low", /Risk/],
+      ["**Cause:** a typo.", "**Cause:**", /Cause/],
+      ["**Change:** fixed it.", "**Change:**", /Change/],
+      ["**Tests:** one.", "**Tests:**", /Tests/],
+      ["## QA/QC", "## Checklist\n\n## QA/QC", /in this order/],
+      ["- Read the output.", "- [ ] Read the output.", /checkboxes/],
+    ]) assert.match(check(GOOD_BODY.replace(from, to)).stderr, expected);
+    const misplaced = GOOD_BODY.replace("- **Undo:** Revert this PR.", "")
+      .replace("## Checklist", "## Checklist\n- **Undo:** Revert this PR.");
+    assert.match(check(misplaced).stderr, /Undo/);
+  });
+
+  test("screen proof needs both widths and a walkthrough", () => {
+    const proof = GOOD_BODY.replace("Screen change: no, a calculation only", `Screen change: yes
+
+![After at desktop width](https://example.org/d.png)
+![After at phone width](https://example.org/p.png)
+**Walkthrough:** Open checkout and see the total.`);
+    assert.equal(check(proof.replaceAll("\n", "\r\n")).status, 0);
+    assert.match(check(proof.replace("Screen change: yes", "Screen change: yes\nScreen change: no, duplicate")).stderr, /Screen change/);
+    assert.match(check(proof.replace("phone", "desktop")).stderr, /phone/);
+    assert.match(check(proof.replace("**Walkthrough:**", "")).stderr, /Walkthrough/);
+  });
+
+  test("Cairn uses the same template as an installed project", () => {
+    const template = ".github/PULL_REQUEST_TEMPLATE.md";
+    assert.equal(readFileSync(join(ROOT, template), "utf8"), readFileSync(join(app, template), "utf8"));
+  });
+
   test("the template itself fails until it is filled in", () => {
     const r = check(readFileSync(join(app, ".github/PULL_REQUEST_TEMPLATE.md"), "utf8"));
     assert.equal(r.status, 1);
@@ -530,7 +587,9 @@ describe("pull request check", () => {
   test("a changed test needs a TEST-CHANGE block", () => {
     git(app, "switch", "-q", "-c", "fix/sum-check");
     writeFileSync(join(app, "test/add.test.mjs"), 'import t from "node:test"; t("changed", () => {});\n');
-    let r = check(GOOD_BODY);
+    let r = check(GOOD_BODY.replace("**Tests:** one.", "**Tests:** test/add.test.mjs"));
+    assert.match(r.stderr, /TEST-CHANGE/);
+    r = check(GOOD_BODY);
     assert.match(r.stderr, /test\/add\.test\.mjs changed/);
     r = check(GOOD_BODY.replace("</details>", "TEST-CHANGE: BEHAVIOUR-CHANGED (#12)\n  test/add.test.mjs\n  It now checks nothing.\n\n</details>"));
     assert.equal(r.status, 0, r.stderr);

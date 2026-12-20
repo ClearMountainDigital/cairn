@@ -38,16 +38,31 @@ guards.
 
 ## The parts, in order
 
-The body starts with `<!-- harness-pr: 1 -->`. Then six sections, each a `## ` heading, in this
-order. A part that does not apply says "None". It is never left out: a missing part looks the
-same as a forgotten one, and "None" is a statement the agent stands behind.
+Start with `<!-- harness-pr: 2 -->`. Keep all ten headings below in order. Use the template
+for the exact labels. If a checklist item does not apply, write "None" and explain why.
+Reserve checkboxes for decisions in Needs Chris.
+
+To migrate an open version 1 PR, copy its evidence into the current template. Add the reason,
+change bullets and repeatable test steps. Move five checklist answers into Risk & Rollback.
+Fill in all technical fields, update screen evidence and run the check again. Preserve the
+issue relationship. Ask for fresh decisions if the commit changes.
 
 ### 1. Summary
 
 `**Before:**` what the user saw, and `**Now:**` what they see now. No file, function, table or
 package names. For tooling work, the "user" is whoever uses the tool: Chris or an agent.
 
-### 2. Proof
+### 2. Motivation & Context
+
+Explain why the change matters and why you chose this approach. Link any relevant design
+decision or discussion. Keep issue closing words on the Issues line.
+
+### 3. Key Changes
+
+Use one or more `-` or `*` bullets to guide the reviewer through the implementation.
+Name the components and explain how their behavior changed.
+
+### 4. Proof
 
 The first line is `Screen change: yes`, or `Screen change: no, <the reason>`. A screen change
 needs screenshots (desktop and phone width; before and after when the screen existed) and a
@@ -56,7 +71,18 @@ branch is deleted: a commit-pinned URL, or an image host. Every picture has alt 
 Use the [PR capture command](pr-media.md) to make screenshots, record a walkthrough, and
 save the media in the project's repository.
 
-### 3. Needs Chris
+Use Markdown images with "desktop" or "phone" in each description. Include a line beginning
+`**Walkthrough:**` with the action and observed result. For example, open the cart on a phone
+and report whether the checkout button stayed visible. Include a recording link if useful.
+
+### 5. How to Test
+
+Give prerequisites and numbered steps starting with `1.` that another person can repeat.
+Finish with `**Expected result:**` and an observable outcome on the same line. For documentation,
+describe how to check the rendered page or follow the updated instructions. Record actual
+results separately in QA/QC.
+
+### 6. Needs Chris
 
 "None", or one line `For commit: <head commit>` and one checkbox per thing that waits for
 Chris, with numbered steps under it. Only four kinds of work go here:
@@ -89,39 +115,46 @@ reviewer must still recognise other changes to billing, access or sign-in.
 An optional `## For Chris to look at` section may follow, with plain points (never
 checkboxes) worth a look that do not stop the merge.
 
-### 4. QA/QC
+### 7. Risk & Rollback
+
+Use one `- **<item>:** <answer>` line per item. Include flags and their defaults where relevant.
+
+| Item | What it says |
+| --- | --- |
+| Risk | Low, Medium or High, then the reason. High: sign-in, access rules, billing, or a rules file. |
+| What could break | Other screens and flows that use the changed code. |
+| Undo | How to undo it after release. Never "None". |
+| Release steps | What must happen at deploy: a migration, a secret, a scheduled job. |
+| Live check | How we know it works once live. Required for Medium and High risk. |
+
+### 8. QA/QC
 
 - `### Checked by machine`: each check and its result.
-- `### Checked by the agent`: what the agent looked at itself.
+- `### Checked by the agent`: the screens, outputs and diff the agent inspected.
 
-### 5. Checklist
+### 9. Checklist
 
 One line each, `- **<item>:** <answer>`.
 
 | Item | What it says |
 | --- | --- |
 | Requirements and proof | Each thing the issue asked for, and the test or picture that proves it. Never "None". |
-| Risk | Low, Medium or High, then the reason. High: sign-in, access rules, billing, or a rules file. |
 | Security and privacy | Sign-in, access rules, billing, secrets or new personal data it touches, or "None". |
 | Works with what users run | Can the live code still run against any changed database or API? |
-| Undo | How to undo it after release. Never "None". |
 | Speed | Bundle size change, any new slow query. |
 | Accessibility | For a screen change: the automated result and a keyboard check. |
 | Packages | Each new or updated package, and that the lock file changed with it. |
-| Release steps | What must happen at deploy: a migration, a secret, a scheduled job. |
-| Live check | How we know it works once live. Required for Medium and High risk. |
-| Docs and announcement | Docs to update, and whether it is worth announcing. |
+| Docs and announcement | Docs and API specifications updated, and whether it is worth announcing. |
 | Known limits | What it does not do, each follow-up as `follow-up #<n>`. |
-| What could break | Other screens and flows that use the changed code. |
 | Database changes | Each migration, and whether it is applied yet. |
 | Issues | `Fixes #<n>`, `Part of #<n>`, or `None (why)`. |
 
 A closing word (fix, close, resolve) before an issue number anywhere but the Issues line is
 refused, because GitHub would close that issue.
 
-### 6. Technical details
+### 10. Technical details
 
-Put the cause, change and tests in `<details>`. Use the full 40-character commit ID
+Fill in `**Cause:**`, `**Change:**` and `**Tests:**` on separate lines in `<details>`. Use the full 40-character commit ID
 from `git rev-parse HEAD` in the following lines after the checks and review pass.
 
 ```markdown
@@ -163,6 +196,10 @@ from origin, compares the actual test changes between the two commits and checks
 includes the current target. The rules and owner come from the target commit, even if the
 PR changes them. The owner merges Cairn's initial installation when the target has no rules yet. It also checks the gate result for those exact commits in the
 shared Git directory, the Review line and the [owner's decisions](releases.md#who-merges).
+
+The format check looks for screenshot markup for both widths and a walkthrough when the
+screen changed. Reviewers verify the links, image contents, before and after coverage,
+test reproducibility and accuracy of reported results. A format pass cannot establish these.
 
 If the local record is missing, run the PR gate again on the clean PR branch with origin
 available. Refresh stale evidence before asking for approval. After the check passes,
