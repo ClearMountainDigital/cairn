@@ -38,6 +38,9 @@ const root = repoRoot();
 process.chdir(root);
 const config = loadConfig(root);
 const passFile = join(gitCommonDir(), "harness", "gate-pass");
+// Passes checked against a target that was not fetched. The Stop reminder reads them; the
+// pre-push hook does not, so a push still runs its own checks.
+const localPassFile = join(gitCommonDir(), "harness", "gate-pass-local");
 
 const quote = (s) => `'${s.replace(/'/g, `'\\''`)}'`;
 
@@ -80,13 +83,13 @@ function runSteps(steps, files, { keepGoing = false, allFiles = false } = {}) {
 
 const clean = () => (git(["status", "--porcelain"]) ?? "x") === "";
 
-function recordPass(head) {
+function recordPass(head, file = passFile) {
   mkdirSync(join(gitCommonDir(), "harness"), { recursive: true });
   let passes = [];
   try {
-    passes = readFileSync(passFile, "utf8").split("\n").filter(Boolean);
+    passes = readFileSync(file, "utf8").split("\n").filter(Boolean);
   } catch {}
-  writeFileSync(passFile, [...new Set([head, ...passes])].slice(0, 50).join("\n") + "\n");
+  writeFileSync(file, [...new Set([head, ...passes])].slice(0, 50).join("\n") + "\n");
 }
 
 function gatePr() {
@@ -167,7 +170,10 @@ function gatePr() {
     return;
   }
   if (fetched) recordPass(checkedHead);
-  else process.stdout.write("Offline results are not recorded for the pre-push hook.\n");
+  else {
+    recordPass(checkedHead, localPassFile);
+    process.stdout.write("Offline results are not recorded for the pre-push hook.\n");
+  }
   const next = fetched ? `Push now and open the pull request against ${target}.` : "Verify the remote target before opening a pull request.";
   process.stdout.write(`\nPR gate PASSED on ${checkedHead.slice(0, 12)}. ${next}\n`);
 }

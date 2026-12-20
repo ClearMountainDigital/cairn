@@ -669,14 +669,56 @@ describe("stop reminder", () => {
     git(app, "add", "-A");
     git(app, "commit", "-qm", "harness");
     assert.match(stop().stdout, /additionalContext/);
-    // The gate passed on this commit: quiet.
-    const passFile = join(app, ".git/harness/gate-pass");
-    mkdirSync(dirname(passFile), { recursive: true });
-    writeFileSync(passFile, `${git(app, "rev-parse", "HEAD")}\n`);
+    // The real PR gate passed on this commit: quiet.
+    const gate = node(app, "scripts/harness/gate.mjs", "pr");
+    assert.equal(gate.status, 0, gate.stdout + gate.stderr);
+    assert.match(gate.stdout, /PR gate PASSED/);
     assert.equal(stop().stdout, "");
     // Nothing ahead of the target: quiet.
     git(app, "switch", "-q", "main");
     assert.equal(stop().stdout, "");
+  });
+
+  test("Claude Code is not reminded while its last message asks the user a question", () => {
+    git(app, "switch", "-q", "chore/install-cairn");
+    writeFileSync(join(app, "question.txt"), "unsaved\n");
+    try {
+      assert.match(stop({ last_assistant_message: "Done with step 1." }).stdout, /additionalContext/);
+      assert.match(stop({ last_assistant_message: "Done. See https://example.com/list?page=2 for the list." }).stdout, /additionalContext/);
+      assert.equal(stop({ last_assistant_message: "Option A or option B?" }).stdout, "");
+      assert.equal(stop({ last_assistant_message: "Which one do you want? **" }).stdout, "");
+      assert.equal(stop({ last_assistant_message: "Do you want it committed? Reply yes or no." }).stdout, "");
+      assert.equal(stop({ last_assistant_message: "I made notes.txt.\n\nDo you want it committed?\n\n1. **Yes**\n2. **No**" }).stdout, "");
+    } finally {
+      rmSync(join(app, "question.txt"));
+    }
+  });
+
+  test("a gate pass without a remote clears the reminder but not the pre-push hook", () => {
+    const project = makeProject("stop-offline", { flow: "trunk" });
+    git(project, "remote", "remove", "origin");
+    git(project, "switch", "-q", "-c", "chore/install-cairn");
+    git(project, "add", "-A");
+    git(project, "commit", "-qm", "harness");
+    const run = () => sh(project, process.execPath, ["scripts/harness/hooks/stop-reminder.mjs", "--claude"], { input: JSON.stringify({ cwd: project }) });
+    assert.match(run().stdout, /additionalContext/);
+    const gate = node(project, "scripts/harness/gate.mjs", "pr");
+    assert.equal(gate.status, 0, gate.stdout + gate.stderr);
+    assert.match(gate.stdout, /Offline results are not recorded/);
+    assert.equal(run().stdout, "");
+    assert.ok(!existsSync(join(project, ".git/harness/gate-pass")));
+  });
+
+  test("a release branch is checked for uncommitted changes only", () => {
+    const project = makeProject("stop-release", { flow: "release" });
+    git(project, "switch", "-q", "-c", "release/2027-01-04", "--track", "origin/release/2027-01-04");
+    git(project, "add", "-A");
+    git(project, "commit", "-qm", "harness");
+    const run = () => sh(project, process.execPath, ["scripts/harness/hooks/stop-reminder.mjs", "--claude"], { input: JSON.stringify({ cwd: project }) });
+    // Ahead of main with no PR gate pass, and still quiet.
+    assert.equal(run().stdout, "");
+    writeFileSync(join(project, "notes.txt"), "draft\n");
+    assert.match(run().stdout, /additionalContext/);
   });
 });
 
