@@ -14,6 +14,9 @@ const work = mkdtempSync(join(tmpdir(), "harness-test-"));
 after(() => rmSync(work, { recursive: true, force: true }));
 
 const env = { ...process.env, GIT_AUTHOR_NAME: "T", GIT_AUTHOR_EMAIL: "t@e.x", GIT_COMMITTER_NAME: "T", GIT_COMMITTER_EMAIL: "t@e.x" };
+// Fixture hooks must check their own branch, independent of the outer CI job.
+delete env.GITHUB_HEAD_REF;
+delete env.BRANCH_NAME;
 delete env.NODE_TEST_CONTEXT; // the projects run node --test themselves
 for (const k of Object.keys(env)) if (k.startsWith("GIT_DIR") || k === "GIT_INDEX_FILE" || k === "GIT_WORK_TREE") delete env[k];
 const sh = (cwd, cmd, args, opts = {}) => spawnSync(cmd, args, { cwd, env, encoding: "utf8", ...opts });
