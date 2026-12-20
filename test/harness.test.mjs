@@ -679,16 +679,12 @@ describe("stop reminder", () => {
     assert.equal(stop().stdout, "");
   });
 
-  test("Claude Code is not reminded while its last message asks the user a question", () => {
+  test("the reminder tells Claude to wait when it asked the user something", () => {
     git(app, "switch", "-q", "chore/install-cairn");
     writeFileSync(join(app, "question.txt"), "unsaved\n");
     try {
-      assert.match(stop({ last_assistant_message: "Done with step 1." }).stdout, /additionalContext/);
-      assert.match(stop({ last_assistant_message: "Done. See https://example.com/list?page=2 for the list." }).stdout, /additionalContext/);
-      assert.equal(stop({ last_assistant_message: "Option A or option B?" }).stdout, "");
-      assert.equal(stop({ last_assistant_message: "Which one do you want? **" }).stdout, "");
-      assert.equal(stop({ last_assistant_message: "Do you want it committed? Reply yes or no." }).stdout, "");
-      assert.equal(stop({ last_assistant_message: "I made notes.txt.\n\nDo you want it committed?\n\n1. **Yes**\n2. **No**" }).stdout, "");
+      const out = JSON.parse(stop({ last_assistant_message: "Option A or option B?" }).stdout);
+      assert.match(out.hookSpecificOutput.additionalContext, /waiting for the user's answer or approval, end your turn and take no action/);
     } finally {
       rmSync(join(app, "question.txt"));
     }
@@ -709,16 +705,29 @@ describe("stop reminder", () => {
     assert.ok(!existsSync(join(project, ".git/harness/gate-pass")));
   });
 
-  test("a release branch is checked for uncommitted changes only", () => {
+  test("a release branch is reminded of unpushed commits and changes, never of the PR gate", () => {
     const project = makeProject("stop-release", { flow: "release" });
     git(project, "switch", "-q", "-c", "release/2027-01-04", "--track", "origin/release/2027-01-04");
     git(project, "add", "-A");
     git(project, "commit", "-qm", "harness");
     const run = () => sh(project, process.execPath, ["scripts/harness/hooks/stop-reminder.mjs", "--claude"], { input: JSON.stringify({ cwd: project }) });
-    // Ahead of main with no PR gate pass, and still quiet.
+    // Ahead of origin/release: reminded.
+    assert.match(run().stdout, /additionalContext/);
+    // Pushed: ahead of main with no PR gate pass, and still quiet.
+    git(project, "push", "-q", "origin", "release/2027-01-04");
     assert.equal(run().stdout, "");
     writeFileSync(join(project, "notes.txt"), "draft\n");
     assert.match(run().stdout, /additionalContext/);
+  });
+
+  test("a commit made straight on the default branch is reminded until it is on origin", () => {
+    const project = makeProject("stop-main", { flow: "trunk" });
+    const run = () => sh(project, process.execPath, ["scripts/harness/hooks/stop-reminder.mjs", "--claude"], { input: JSON.stringify({ cwd: project }) });
+    git(project, "add", "-A");
+    git(project, "commit", "-qm", "harness");
+    assert.match(run().stdout, /additionalContext/);
+    git(project, "update-ref", "refs/remotes/origin/main", "HEAD");
+    assert.equal(run().stdout, "");
   });
 });
 
