@@ -1,6 +1,7 @@
 ---
 name: release
 description: Prepare and ship a release of this project. Runs the release gate on the release branch, reviews the whole release, writes a release report with every failure and its fix, waits for the owner's approval, then opens the release pull request, confirms publication, and opens the next release branch. Use when someone asks to cut, check, ship or tag a release, or asks whether the release branch is ready.
+disable-model-invocation: true
 ---
 
 # Release
