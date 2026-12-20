@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="102" height="24" role="img" aria-label="Claude Code">
+  <clipPath id="edge"><rect width="102" height="24" rx="5"/></clipPath>
+  <g clip-path="url(#edge)">
+    <rect width="102" height="24" fill="#05394d"/>
+    <rect x="57" width="45" height="24" fill="#a64320"/>
+  </g>
+  <g fill="#fff" text-anchor="middle" font-family="Verdana,DejaVu Sans,sans-serif" font-size="12">
+    <text x="28.5" y="16">Claude</text>
+    <text x="79.5" y="16">Code</text>
+  </g>
+</svg>
