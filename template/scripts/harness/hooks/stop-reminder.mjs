@@ -9,10 +9,10 @@
  * exits 0, so the list goes back as JSON additionalContext instead. Claude reads it and takes one
  * more turn, so the list is sent only when the checkout holds work the PR gate has not passed:
  * uncommitted changes, or commits ahead of the target without a gate pass on HEAD. A pass the
- * gate ran without the remote (gate-pass-local) counts too. A release branch or the default
- * branch is checked for uncommitted changes only, because the PR gate does not run there.
- * It is never sent twice in a row (stop_hook_active), and never when Claude's last message asks
- * the user a question: the user answers first.
+ * gate ran without the remote (gate-pass-local) counts too. The PR gate does not run on the
+ * default branch or a release branch, so there it counts commits not yet pushed to origin
+ * instead. It is never sent twice in a row (stop_hook_active). It tells Claude to take no action
+ * while it waits for the user's answer.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -61,19 +61,16 @@ function unfinishedWork(cwd) {
   if (!head) return false;
   const config = loadConfig(mainCheckout(cwd));
   const branch = currentBranch(cwd);
-  // The PR gate does not run on these: the release gate does, or nothing does.
-  if (branch === config.defaultBranch || isReleaseBranch(branch)) return false;
+  // The PR gate does not run on these, so no pass can clear them. Commits not yet on origin are
+  // work that belongs on a task branch, or a release step not finished.
+  if (branch === config.defaultBranch || isReleaseBranch(branch)) {
+    const upstream = `refs/remotes/origin/${branch}`;
+    if (!git(["rev-parse", "--verify", "--quiet", upstream], { cwd })) return false;
+    return Number(git(["rev-list", "--count", `${upstream}..HEAD`], { cwd }) ?? 0) > 0;
+  }
   const ref = resolveTargetRef(targetFor(branch, config, cwd), cwd);
   if (Number(git(["rev-list", "--count", `${ref}..HEAD`], { cwd }) ?? 0) === 0) return false;
   return !gatePasses(cwd).includes(head);
-}
-
-/**
- * True when the last message asks the user something: it holds a question mark that ends a
- * sentence (not one inside a link such as ?page=2). Then the user has the next move.
- */
-function asksTheUser(message) {
-  return typeof message === "string" && /\?(?=[\s*_`)"'\]]|$)/.test(message);
 }
 
 let payload = {};
@@ -87,7 +84,7 @@ if (!process.argv.includes("--claude")) {
   process.exit(0);
 }
 
-if (payload.stop_hook_active || asksTheUser(payload.last_assistant_message)) process.exit(0);
+if (payload.stop_hook_active) process.exit(0);
 const cwd = repoRoot(payload.cwd || process.cwd());
 if (!unfinishedWork(cwd)) process.exit(0);
 process.stdout.write(JSON.stringify({
