@@ -1,0 +1,12 @@
+# Codex settings for this repository. Codex reads AGENTS.md by itself, the skills in
+# .agents/skills/, and the hooks in .codex/hooks.json once you trust them (/hooks).
+# Codex loads this file only when the project is trusted.
+
+[shell_environment_policy]
+inherit = "core"
+
+# Add the project's MCP servers here. Secrets come from your own environment, never this file:
+# [mcp_servers.example]
+# command = "npx"
+# args = ["-y", "example-mcp@1.0.0"]
+# env_vars = ["EXAMPLE_API_KEY"]

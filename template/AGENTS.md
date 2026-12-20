@@ -38,8 +38,8 @@ reads are in `harness.config.json`.
 3. **Where work goes.** Every branch starts from `{{DEFAULT_BRANCH}}` and opens its pull request
    against `{{DEFAULT_BRANCH}}`. Bring a branch up to date by merging `origin/{{DEFAULT_BRANCH}}`.
 <!-- /flow:trunk -->
-4. **The gate.** CI does not run on pull requests. The PR gate is the only check before a pull
-   request, so run it, and never claim it passed when you did not run it:
+4. **The gate.** Run the local gate before opening a pull request, even if the project
+   also runs checks on GitHub. Report only results you verified.
 
    ```bash
    node scripts/harness/gate.mjs pr --catch-up
@@ -68,8 +68,8 @@ reads are in `harness.config.json`.
 
 ## Skills
 
-The step-by-step procedures live in `.agents/skills/` (Codex reads them there; Claude Code reads
-the same files through `.claude/skills/`):
+The procedures in `.agents/skills/` use the shared review criteria in
+`docs/harness/change-reviewer.md`.
 
 - `pull-request` — from a finished change to an open pull request.
 - `merge` — the review loop, the merge, and the clean-up after it.

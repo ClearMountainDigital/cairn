@@ -1,14 +1,8 @@
 # Releases, gates and merges
 
-Checks run on your machine before a pull request, and again in full at a release. They do not
-run on every push.
-
-## Why it works this way
-
-"Run everything on every push" pays for a hosted runner on every push, and tells you nothing
-your own machine did not tell you a minute earlier. A hosted run is good for one thing your
-machine cannot do: prove the code builds from a clean checkout. That is worth buying once per
-release, not once per push.
+Run the local gate before a pull request. The release gate runs the full suite on a
+clean checkout. Check the project's other workflows for additional checks on pull
+requests, branches and tags.
 
 ## Two gates
 
@@ -29,11 +23,13 @@ node scripts/harness/gate.mjs pr --catch-up
 3. It runs each step in `gate.pr`. A step with `when` runs only when a changed file matches one
    of its patterns. `{files}` in a step's command becomes the changed files that match its
    `files` pattern.
-4. It stops at the first failing step.
-5. A pass on a clean task commit with changes to propose, after a successful fetch, records
-   the commit in `.git/harness/gate-pass`. The pre-push hook skips its own steps for a push of
-   exactly that commit. A pass on uncommitted work reports a local result. Run the gate again
-   on the clean task commit before opening a pull request.
+4. It stops at the first failing step. If all steps were skipped, the gate fails.
+   Add a documentation check for documentation-only changes when needed.
+5. After a successful fetch, a pass on a clean task commit saves the head, target, base
+   commit and commands under `.git/harness/gate-evidence/`. A rerun clears the old result.
+   Pre-push skips a command only when it passed on every commit being pushed.
+   A local-only result cannot authorise a merge. Run the gate again on the clean task
+   commit with origin available.
 
 **The release gate** runs every check the project has, on the release candidate:
 
@@ -77,7 +73,28 @@ node scripts/harness/check-branch-name.mjs release/2027-01-04
 git push origin origin/{{DEFAULT_BRANCH}}:refs/heads/release/2027-01-04
 ```
 
-The `release` skill opens next week's branch by itself after a release.
+Use `node scripts/harness/target-branch.mjs --release` before starting a release.
+It stops if the fetch fails or no dated release branch exists.
+
+### Check the release candidate
+
+Follow the [release skill](../../.agents/skills/release/SKILL.md). Record both commit IDs
+before testing. If a fix lands or either branch moves, rerun the release gate and review,
+then get fresh approval for the updated candidate. Check the body and open the pull request
+from the same clean release worktree. The checker uses the files in that checkout to find
+changed and deleted tests, even when the command names a separate head branch.
+
+### Open the next release
+
+After the owner merges and publication succeeds, the release skill uses the published
+merge commit ID to open the next branch. Replace the placeholder with the full ID.
+
+```bash
+node scripts/harness/next-release.mjs <published-merge-sha> release/2027-01-11
+```
+
+This command fetches the default branch, confirms it includes the merge and opens the
+new branch from that refreshed tip. It leaves the current checkout in place.
 
 ### Hotfix
 
@@ -120,10 +137,12 @@ An agent merges its own pull request when all of these hold:
 3. A code review ran on the head commit, and none of its important findings is confirmed (see
    "The review loop"). A review of an earlier commit counts only when
    `scripts/harness/review-still-valid.mjs`, taken from the target branch, prints
-   `review still valid`.
+   `review still valid`. The check compares all paths in the original and final changes,
+   including paths that disappeared during conflict resolution.
 4. Every "Needs {{OWNER}}" box is ticked by {{OWNER}} on GitHub, and the `For commit:` line names
-   the head commit.
-5. `node scripts/harness/pr-check.mjs --pr <n> --merge` passes. The agent hook runs it on every
+   the head commit. If `ownerGitHubLogin` is configured and there are boxes, the named
+   account must also have approved that commit on GitHub.
+5. `node scripts/harness/pr-check.mjs --pr <n> --merge --head-commit <sha>` passes. The agent hook runs it on every
    `gh pr merge`.
 
 {{OWNER}} merges these personally:

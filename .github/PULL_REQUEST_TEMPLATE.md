@@ -1,5 +1,5 @@
 <!-- harness-pr: 2 -->
-<!-- See template/docs/harness/pull-requests.md. Check with node scripts/check-pr.mjs --body-file <file> -->
+<!-- See docs/harness/pull-requests.md. Check with node scripts/harness/pr-check.mjs --body-file <file> -->
 
 ## Summary
 
@@ -86,10 +86,17 @@ Only Chris ticks boxes on GitHub. -->
 
 **Tests:**
 
+<!-- Use the full output of git rev-parse HEAD in both lines.
+     Gate format is "passed on <full SHA>".
+     Review format is "clean on <full SHA>" or "carried from <earlier full SHA>".
+     Report any outstanding failures honestly and wait for a new check. -->
 **Gate:**
 
 **Review:**
 
-<!-- Include a TEST-CHANGE: block for each changed or deleted test. -->
+<!-- Include a separate block for each changed or deleted test (docs/harness/testing.md).
+TEST-CHANGE: FIXTURE-DRIFT
+  tests/example.test.js
+  Updated the fixture to match the new response. -->
 
 </details>

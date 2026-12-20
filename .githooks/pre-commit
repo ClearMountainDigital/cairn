@@ -1,0 +1,4 @@
+#!/bin/sh
+# Runs the gate.preCommit steps of harness.config.json on the staged files only.
+# Turn on once per clone: git config core.hooksPath .githooks
+exec node scripts/harness/gate.mjs pre-commit

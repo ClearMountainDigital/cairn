@@ -8,11 +8,16 @@
  * It fetches the default branch and the release branches first; offline, it reads origin as
  * last fetched.
  */
-import { fetchTargets, loadConfig, targetFor } from "./lib.mjs";
+import { fetchTargets, isReleaseBranch, loadConfig, targetFor } from "./lib.mjs";
 
 const args = process.argv.slice(2);
 const forIndex = args.indexOf("--for");
 const branch = forIndex >= 0 ? args[forIndex + 1] ?? "" : "feat/new-work";
 const config = loadConfig();
-fetchTargets(config);
-process.stdout.write(`${targetFor(branch, config)}\n`);
+const refreshed = fetchTargets(config);
+const target = targetFor(branch, config);
+if (args.includes("--release") && (!refreshed || config.flow !== "release" || !isReleaseBranch(target))) {
+  console.error(refreshed ? "No active release branch. Open a dated release branch first." : "Could not refresh origin. Stop release preparation.");
+  process.exit(1);
+}
+console.log(target);
