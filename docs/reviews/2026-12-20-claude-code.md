@@ -2,6 +2,9 @@
 
 Date: 2026-12-20. Cairn version: 1.5.0. Claude Code on this machine: 2.1.348.
 
+Status: all ten built in Cairn 1.6.0. Live checks in Claude Code 2.1.348 and Codex 0.178.0
+confirmed findings 1 and 4 before the fix (see "Live checks" at the end).
+
 ## What was checked
 
 - The Claude Code changelog, from 2.1.317 (3 November 2026) to 2.1.353 (18 December 2026).
@@ -176,4 +179,22 @@ after the folder is trusted.
 - Changelog entries before 2.1.317 (before 3 November 2026).
 - The settings reference in detail: the exact values for `worktree.*`, `attribution` and the
   sandbox settings.
-- Live tests in a Claude Code session. Findings 1 and 4 need one before the fix.
+
+## Live checks
+
+Run on 2026-12-20 in throwaway projects, with `claude -p` and `codex exec`.
+
+- **Finding 1.** A Stop hook that returns `additionalContext` reaches Claude, and Claude takes
+  one more turn to act on it. So the reminder now goes only to a checkout with work the PR gate
+  has not passed. In the live run, Claude ran the gate and reported the work as local, with its
+  blocker.
+- **Finding 4.** A Monitor call reaches hooks as tool `Monitor`, with the command in
+  `tool_input.command`. With the new matcher `Bash|Monitor`, the guard refused
+  `git push origin main` sent through Monitor.
+- **Finding 3.** With the guard script removed, Claude Code refused `ls`: "blocking because
+  onFailure is \"block\"", with Cairn's repair message.
+- **Finding 5.** With every hook turned off, the deny rule still refused
+  `git push --no-verify origin main`.
+- **Finding 8.** Codex 0.178.0 loads the release skill and lists it as started only when the
+  user asks (`agents/openai.yaml`). The `disable-model-invocation` line does not stop Codex
+  from loading it.

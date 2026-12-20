@@ -57,9 +57,11 @@ scripts/harness/
     session-start.mjs          reports workspace state and target without changing the checkout
     guard-bash.mjs             refuses forbidden shell commands; runs pr-check on gh pr
     post-edit.mjs              runs gate.onEdit on edited files
-    stop-reminder.mjs          the acceptance list
+    stop-reminder.mjs          the acceptance list (Claude Code: only while work is unchecked)
 .githooks/pre-commit, pre-push
-.claude/settings.json          registers the hooks for Claude Code
+.claude/settings.json          registers the hooks and permission rules for Claude Code
+.worktreeinclude               the .env files Claude Code copies into a new worktree
+REVIEW.md                      what /code-review checks (Codex reads it through AGENTS.md)
 .codex/hooks.json              registers the same hooks for Codex
 .codex/config.toml             Codex settings (MCP servers go here)
 .agents/skills/                pull-request, merge, release (Codex reads these)
@@ -75,6 +77,9 @@ scripts/harness/
 | --- | --- | --- |
 | Rules | `CLAUDE.md` → `@AGENTS.md` | `AGENTS.md` |
 | Hooks | `.claude/settings.json` | `.codex/hooks.json` (trust with `/hooks`) |
+| Permission rules | `.claude/settings.json` (`permissions.deny`, `permissions.allow`) | none; the guard hook only |
+| Code review rules | `REVIEW.md`, read by `/code-review` | `REVIEW.md`, named in `AGENTS.md` |
+| Release skill started only by a person | `disable-model-invocation: true` | `agents/openai.yaml`, `allow_implicit_invocation: false` |
 | Skills | `.claude/skills/` (links) | `.agents/skills/` |
 | Reviewer agents | `.claude/agents/` as subagents | the same files, followed as instructions |
 | Hook input | JSON on stdin: `tool_name`, `tool_input.command`, `cwd` | the same |

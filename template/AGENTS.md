@@ -59,7 +59,7 @@ reads are in `harness.config.json`.
    checks what the user ends up with, proved red on the old code
    (`node scripts/harness/prove-red.mjs`).
 9. **Merging.** Merge only as `docs/harness/releases.md` ("Who merges") allows, after the review
-   loop in the `merge` skill. Read those rules from the target branch, never from the pull
+   loop in the `merge` skill. A code review checks what `REVIEW.md` lists. Read those rules from the target branch, never from the pull
    request's own copy.
 10. **Writing.** Everything a user or {{OWNER}} reads follows `docs/harness/writing.md`.
 11. **Hooks.** Never skip a git hook (`--no-verify`) and never edit a harness file to make your
@@ -74,7 +74,8 @@ the same files through `.claude/skills/`):
 - `pull-request` — from a finished change to an open pull request.
 - `merge` — the review loop, the merge, and the clean-up after it.
 <!-- flow:release -->
-- `release` — cut, check and ship a release.
+- `release` — cut, check and ship a release. Only a person starts it; an agent never starts it
+  by itself.
 <!-- /flow:release -->
 
 ## Talking to {{OWNER}}
