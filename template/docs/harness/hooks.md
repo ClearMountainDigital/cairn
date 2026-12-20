@@ -6,7 +6,9 @@ inside Claude Code and Codex before and after the agent's own commands.
 ## Git hooks
 
 They live in `.githooks/`, tracked in git, and are off until you turn them on once per clone.
-Setup turns them on; `node scripts/harness/worktree-setup.mjs` does it for a new worktree.
+Setup and `node scripts/harness/worktree-setup.mjs` respect your saved hook setting and any
+existing hook directory or active Git hooks. Review the integration before manually switching
+directories. The following command replaces the active directory for this repository.
 
 ```bash
 git config core.hooksPath .githooks
@@ -15,7 +17,7 @@ git config core.hooksPath .githooks
 | Hook | Runs | Cost |
 | --- | --- | --- |
 | `pre-commit` | the `gate.preCommit` steps, on the staged files only | seconds |
-| `pre-push` | the branch-name check, then the `gate.prePush` steps. It skips the steps when the PR gate passed on exactly the commit being pushed | seconds |
+| `pre-push` | the branch-name check, then the `gate.prePush` steps. It skips only commands that passed for every pushed commit | seconds |
 
 Nothing heavier goes in a hook. The whole suite is the PR gate's job.
 

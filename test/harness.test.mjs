@@ -45,6 +45,7 @@ function makeProject(name, { flow = "release", files = {} } = {}) {
   return app;
 }
 
+const HEAD_SHA = "abc1234def".repeat(4);
 const GOOD_BODY = `<!-- harness-pr: 1 -->
 
 ## Summary
@@ -99,9 +100,9 @@ None
 
 **Tests:** one.
 
-**Gate:** passed on abc1234.
+**Gate:** passed on ${HEAD_SHA}.
 
-**Review:** clean on abc1234.
+**Review:** clean on ${HEAD_SHA}.
 
 </details>
 `;
@@ -541,16 +542,20 @@ describe("pull request check", () => {
   test("merge rules", async () => {
     const { mergeProblems, checkBody } = await import(join(app, "scripts/harness/pr-check.mjs"));
     const config = JSON.parse(readFileSync(join(app, "harness.config.json"), "utf8"));
-    const pr = { baseRefName: "release/2027-01-04", headRefName: "fix/total-rounding", headRefOid: "abc1234def", state: "OPEN", files: [{ path: "add.mjs" }] };
+    const pr = { baseRefName: "release/2027-01-04", headRefName: "fix/total-rounding", headRefOid: HEAD_SHA, baseRefOid: "b".repeat(40), state: "OPEN", files: [{ path: "add.mjs" }] };
+    const evidence = {
+      expectedTarget: pr.baseRefName,
+      gateEvidence: { head: HEAD_SHA, target: pr.baseRefName, base: pr.baseRefOid },
+    };
     const clean = checkBody(GOOD_BODY, { owner: "Chris", mode: "merge" }).info;
-    assert.deepEqual(mergeProblems({ pr, info: clean, config, headCommit: "abc1234def" }), []);
-    assert.match(mergeProblems({ pr, info: clean, config }).join(), /match-head-commit/);
-    assert.match(mergeProblems({ pr: { ...pr, baseRefName: "main" }, info: clean, config, headCommit: "abc1234def" }).join(), /Only a hotfix/);
-    assert.match(mergeProblems({ pr: { ...pr, files: [{ path: "scripts/harness/gate.mjs" }] }, info: clean, config, headCommit: "abc1234def" }).join(), /rules files/);
+    assert.deepEqual(mergeProblems({ ...evidence, pr, info: clean, config, headCommit: HEAD_SHA }), []);
+    assert.match(mergeProblems({ ...evidence, pr, info: clean, config }).join(), /--head-commit/);
+    assert.match(mergeProblems({ ...evidence, pr: { ...pr, baseRefName: "main" }, info: clean, config, headCommit: HEAD_SHA }).join(), /Only a hotfix/);
+    assert.match(mergeProblems({ ...evidence, pr: { ...pr, files: [{ path: "scripts/harness/gate.mjs" }] }, info: clean, config, headCommit: HEAD_SHA }).join(), /rules files/);
     const boxed = checkBody(GOOD_BODY.replace("## Needs Chris\n\nNone", "## Needs Chris\n\nFor commit: abc1234\n- [ ] Check on a phone"), { owner: "Chris", mode: "merge" }).info;
-    assert.match(mergeProblems({ pr, info: boxed, config, headCommit: "abc1234def" }).join(), /not ticked/);
+    assert.match(mergeProblems({ ...evidence, pr, info: boxed, config, headCommit: HEAD_SHA }).join(), /not ticked/);
     const owners = checkBody(GOOD_BODY.replace("## Needs Chris\n\nNone", "## Needs Chris\n\nFor commit: abc1234\n- [x] Chris merges: it goes live"), { owner: "Chris", mode: "merge" }).info;
-    assert.match(mergeProblems({ pr, info: owners, config, headCommit: "abc1234def" }).join(), /Chris merges this one/);
+    assert.match(mergeProblems({ ...evidence, pr, info: owners, config, headCommit: HEAD_SHA }).join(), /Chris merges this one/);
   });
 });
 
@@ -590,6 +595,7 @@ describe("agent hook", () => {
   });
 
   test("runs the body check on gh pr create", () => {
+    git(app, "switch", "-qc", "fix/total-rounding");
     const body = join(work, "hook-body.md");
     writeFileSync(body, GOOD_BODY);
     assert.equal(judge(`gh pr create --base release/2027-01-04 --title "Fix total" --body-file ${body}`, app, config), null);
@@ -927,19 +933,19 @@ describe("prove-red and review-still-valid", () => {
     git(app, "push", "-q", "origin", "main", "main:release/2027-01-04");
     git(app, "switch", "-q", "-c", "feat/subtract-numbers", "origin/release/2027-01-04");
     writeFileSync(join(app, "add.mjs"), "export const add = (a, b) => a + b;\nexport const sub = (a, b) => a - b;\n");
-    writeFileSync(join(app, "test/sub.test.mjs"), 'import t from "node:test"; import a from "node:assert"; import { sub } from "../add.mjs"; t("subtracts", () => a.equal(sub(5, 2), 3));\n');
+    writeFileSync(join(app, "test/sub.test.mjs"), 'import t from "node:test"; import a from "node:assert"; import * as math from "../add.mjs"; t("subtracts", () => a.equal(math.sub?.(5, 2), 3));\n');
     git(app, "add", "-A");
     git(app, "commit", "-qm", "sub");
   });
 
   test("a new test is RED on the old code", () => {
-    const r = node(app, "scripts/harness/prove-red.mjs", "test/sub.test.mjs", "--", "node --test test/sub.test.mjs");
+    const r = node(app, "scripts/harness/prove-red.mjs", "test/sub.test.mjs", "--", "node", "--test", "test/sub.test.mjs");
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.match(r.stdout, /RED:/);
   });
 
   test("a test that passes on the old code is NOT RED", () => {
-    const r = node(app, "scripts/harness/prove-red.mjs", "test/add.test.mjs", "--", "node --test test/add.test.mjs");
+    const r = node(app, "scripts/harness/prove-red.mjs", "test/add.test.mjs", "--", "node", "--test", "test/add.test.mjs");
     assert.equal(r.status, 1);
     assert.match(r.stdout, /NOT RED/);
   });

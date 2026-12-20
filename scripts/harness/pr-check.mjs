@@ -1,0 +1,314 @@
+#!/usr/bin/env node
+/**
+ * The pull request check — docs/harness/pull-requests.md.
+ *
+ *   pr-check.mjs --body-file <file> [--base <target>]   before gh pr create / gh pr edit
+ *   pr-check.mjs --pr <n>                               the body on GitHub, as above
+ *   pr-check.mjs --pr <n> --merge --head-commit <sha> before an agent merge
+ *
+ * Exit 0 passes, 1 fails (each problem printed), 2 could not check.
+ */
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { carryReview, changedPaths, evidenceProblems, mergeEvidence, targetConfig } from "./pr-evidence.mjs";
+import { git, isRulesFile, loadConfig, matchesAny, repoRoot, currentBranch, targetFor } from "./lib.mjs";
+
+const FORMAT_LINE = "<!-- harness-pr: 1 -->";
+const TEST_CODES = ["S-EXPECTED", "SELECTOR-DRIFT", "COUNTER-STANDARD", "BEHAVIOUR-CHANGED", "FIXTURE-DRIFT", "OWNER-DECISION", "REGRESSION"];
+const CHECKLIST = [
+  "Requirements and proof", "Risk", "Security and privacy", "Works with what users run", "Undo", "Speed",
+  "Accessibility", "Packages", "Release steps", "Live check", "Docs and announcement", "Known limits",
+  "What could break", "Database changes", "Issues",
+];
+const NEVER_NONE = new Set(["Requirements and proof", "Undo"]);
+
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Removes comments, fenced code and inline code, so samples are not read as the body. */
+export function visibleText(body) {
+  return body.replace(/\r\n/g, "\n")
+    .replace(/`([a-f0-9]{7,40})`/g, "$1")
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/^(```|~~~)[\s\S]*?^\1[^\n]*$/gm, "")
+    .replace(/`[^`\n]*`/g, "");
+}
+
+/** Splits a body into its ## sections, in order. */
+function sections(text) {
+  const out = [];
+  let current = null;
+  for (const line of text.split("\n")) {
+    const heading = /^## (.+?)\s*$/.exec(line);
+    if (heading) {
+      current = { title: heading[1], lines: [] };
+      out.push(current);
+    } else if (current) current.lines.push(line);
+  }
+  return out.map((s) => ({ title: s.title, text: s.lines.join("\n").trim() }));
+}
+
+/** The checkboxes in a piece of text: { ticked, label }. */
+export function boxes(text) {
+  return [...text.matchAll(/^\s*[-*] \[( |x|X)\] +(.+)$/gm)].map((m) => ({ ticked: m[1] !== " ", label: m[2].replace(/[*_`]/g, "").trim() }));
+}
+
+/** Reads the risk level from the Risk line; the highest level named at its start counts. */
+export function riskLevel(answer) {
+  const head = answer.toLowerCase().split(/[.;]/)[0];
+  const words = head.match(/\b(low|medium|high)\b/g) ?? [];
+  if (words.includes("high")) return "High";
+  if (words.includes("medium")) return "Medium";
+  if (words.includes("low")) return "Low";
+  return null;
+}
+
+/**
+ * Checks a body. mode: "open" (no ticked box allowed) or "merge" (every box must be ticked).
+ * Returns { problems, info }.
+ */
+export function checkBody(body, { owner, mode = "open", changedTests = [] }) {
+  const problems = [];
+  const add = (p) => problems.push(p);
+  if (!body.trimStart().startsWith(FORMAT_LINE)) add(`The body must start with the line ${FORMAT_LINE}.`);
+
+  const text = visibleText(body);
+  const all = sections(text);
+  const needsTitle = `Needs ${owner}`;
+  const lookTitle = `For ${owner} to look at`;
+  const order = ["Summary", "Proof", needsTitle, "QA/QC", "Checklist", "Technical details"];
+  const titles = all.map((s) => s.title).filter((t) => t !== lookTitle);
+  if (titles.join("|") !== order.join("|")) {
+    add(`The sections must be, in this order: ${order.map((t) => `"## ${t}"`).join(", ")}` +
+      ` (optional "## ${lookTitle}" after "${needsTitle}"). Found: ${titles.map((t) => `"${t}"`).join(", ") || "none"}.`);
+  }
+  const get = (title) => all.find((s) => s.title === title)?.text ?? "";
+  for (const t of order) if (all.some((s) => s.title === t) && get(t) === "") add(`"## ${t}" is empty. Write "None" when it does not apply.`);
+
+  const summary = get("Summary");
+  for (const label of ["Before", "Now"]) {
+    if (!new RegExp(`\\*\\*${label}:\\*\\*[ \\t]*\\S`).test(summary)) add(`Summary needs a "**${label}:**" line with text after it.`);
+  }
+
+  const proof = get("Proof");
+  if (proof && !/^Screen change: (yes|no, \S.*)$/m.test(proof)) add('Proof must have the line "Screen change: yes" or "Screen change: no, <the reason>".');
+
+  const needs = get(needsTitle);
+  const needBoxes = boxes(needs);
+  const info = { boxes: needBoxes, forCommit: null, risk: null };
+  if (needs && !/^None\b/i.test(needs) && needBoxes.length === 0) add(`"${needsTitle}" must say "None" or list checkboxes.`);
+  if (needBoxes.length) {
+    const fc = /^For commit:\s*`?([0-9a-f]{7,40})`?\s*$/m.exec(needs);
+    if (!fc) add(`"${needsTitle}" has boxes, so it needs a "For commit: <head commit>" line.`);
+    else info.forCommit = fc[1];
+  }
+  if (boxes(get(lookTitle)).length) add(`"${lookTitle}" holds plain points, never checkboxes.`);
+  const merges = new RegExp(`^${escape(owner)} merges\\b`, "i");
+  for (const b of needBoxes) {
+    if (!merges.test(b.label) && new RegExp(`${escape(owner)} merges`, "i").test(b.label)) {
+      add(`A box names "${owner} merges" but does not start with it: "${b.label}".`);
+    }
+  }
+
+  const qa = get("QA/QC");
+  for (const h of ["Checked by machine", "Checked by the agent"]) {
+    const m = new RegExp(`^### ${h}[ \\t]*(?:\\n|$)([\\s\\S]*?)(?=^### |$(?![\\s\\S]))`, "m").exec(qa);
+    if (!m) add(`QA/QC needs a "### ${h}" list.`);
+    else if (!m[1].trim()) add(`"### ${h}" is empty.`);
+  }
+
+  const checklist = get("Checklist");
+  const answers = {};
+  for (const item of CHECKLIST) {
+    const m = new RegExp(`^- \\*\\*${escape(item)}:\\*\\*[ \\t]*(.*)$`, "m").exec(checklist);
+    if (!m || !m[1].trim()) {
+      add(`Checklist: "- **${item}:**" needs an answer.`);
+      continue;
+    }
+    answers[item] = m[1].trim();
+    if (NEVER_NONE.has(item) && /^None\b/i.test(answers[item])) add(`Checklist: "${item}" is never "None".`);
+  }
+  if (answers.Risk) {
+    info.risk = riskLevel(answers.Risk);
+    if (!info.risk) add('Checklist: "Risk" starts with Low, Medium or High, then the reason.');
+    if (info.risk === "High" && !needBoxes.some((b) => /^Read and approve\b/i.test(b.label))) {
+      add(`Risk is High, so "${needsTitle}" needs a "- [ ] Read and approve: <why>" box.`);
+    }
+    if (info.risk !== "Low" && answers["Live check"] && /^None\b/i.test(answers["Live check"])) {
+      add('Checklist: "Live check" is required for Medium and High risk.');
+    }
+  }
+
+  const tech = get("Technical details");
+  const gate = [...tech.matchAll(/^\*\*Gate:\*\*[ \t]*([^\n]*)$/gm)];
+  const review = [...tech.matchAll(/^\*\*Review:\*\*[ \t]*([^\n]*)$/gm)];
+  const gateResult = /^passed on ([a-f0-9]{40})\.?$/i.exec(gate[0]?.[1].trim());
+  const reviewResult = /^(clean on|carried from) ([a-f0-9]{40})\.?$/i.exec(review[0]?.[1].trim());
+  info.gate = gateResult?.[1];
+  info.review = reviewResult?.[2];
+  info.carry = reviewResult?.[1].toLowerCase() === "carried from";
+  const ownerOnly = mode === "open" && needBoxes.some((b) => merges.test(b.label));
+  const reportedFailure = (line) => ownerOnly && /^failed on [a-f0-9]{40}\.?$/i.test(line?.[1].trim());
+  if (gate.length !== 1 || (!info.gate && !reportedFailure(gate[0]))) add("Technical details needs one **Gate:** passed on <full SHA> line.");
+  if (review.length !== 1 || (!info.review && !reportedFailure(review[0]))) add("Technical details needs one **Review:** clean on <full SHA> or carried from <full SHA> line.");
+
+  // A closing word before an issue number closes it on GitHub; only the Issues line may do that.
+  const withoutIssues = body.replace(/^- \*\*Issues:\*\*.*$/m, "");
+  const closing = /\b(close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+#\d+/i.exec(withoutIssues);
+  if (closing) add(`"${closing[0]}" outside the Issues line would close that issue. Write "follow-up #<n>" or move it to Issues.`);
+
+  // A filename in the summary or Tests line is not an explanation of a change.
+  const declared = new Set();
+  const lines = tech.split("\n");
+  for (const [index, line] of lines.entries()) {
+    if (!/^TEST-CHANGE:/.test(line)) continue;
+    const [, code, issue] = /^TEST-CHANGE:[ \t]+([A-Z-]+)(?:[ \t]+\(#(\d+)\))?\s*$/.exec(line) ?? [];
+    if (!TEST_CODES.includes(code)) {
+      add(`"${line}" is not one of: ${TEST_CODES.join(", ")}.`);
+      continue;
+    }
+    if (mode === "merge" && code === "REGRESSION") add("A REGRESSION must be resolved before merging.");
+    if (code === "BEHAVIOUR-CHANGED" && !issue) add("TEST-CHANGE: BEHAVIOUR-CHANGED needs an issue number (#123).");
+    const path = /^\s+(\S.*)$/.exec(lines[index + 1] ?? "")?.[1].trim();
+    const reason = /^\s+(\S.*)$/.exec(lines[index + 2] ?? "")?.[1].trim();
+    if (!path || !reason || /^None\b/i.test(reason) || changedTests.includes(reason)) {
+      add("Each TEST-CHANGE: block needs an indented test path and an indented reason on separate lines.");
+      continue;
+    }
+    declared.add(path);
+  }
+  for (const file of changedTests) {
+    if (!declared.has(file)) add(`The test ${file} changed or was deleted, so a TEST-CHANGE: block must name it (docs/harness/testing.md).`);
+  }
+
+  for (const b of needBoxes) {
+    if (mode === "open" && b.ticked) add(`The box "${b.label}" is ticked. Only ${owner} ticks a box, on GitHub.`);
+  }
+  return { problems, info };
+}
+
+function gh(args) {
+  return execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 60_000 });
+}
+
+/** The merge rules: returns the problems that make this merge the owner's. */
+export function mergeProblems(options) {
+  const { pr, config } = options;
+  const info = options.info ?? {};
+  const owner = config.owner;
+  const problems = evidenceProblems({ ...options, info });
+  if (!Array.isArray(info.boxes) || !info.risk) return [...problems, "Missing PR checklist or risk assessment."];
+  const add = (p) => problems.push(p);
+  const base = pr.baseRefName;
+  const head = pr.headRefName;
+  const main = config.defaultBranch;
+  if (pr.state && pr.state !== "OPEN") add(`The pull request is ${pr.state}, not open.`);
+  for (const b of info.boxes) {
+    if (new RegExp(`^${escape(owner)} merges\\b`, "i").test(b.label)) add(`"${b.label}": ${owner} merges this one.`);
+    else if (!b.ticked) add(`The box "${b.label}" is not ticked. Tell ${owner} and wait.`);
+  }
+  if (info.boxes.length && (!info.forCommit || !pr.headRefOid.startsWith(info.forCommit))) {
+    add(`"For commit: ${info.forCommit}" is not the head commit ${pr.headRefOid}. Untick, update the line, and ask ${owner} again.`);
+  }
+  const files = (pr.files ?? []).map((f) => f.path);
+  const rules = files.filter((f) => isRulesFile(f, config));
+  const approved = info.boxes.some((b) => /^Read and approve\b/i.test(b.label) && b.ticked);
+  if ((info.risk === "High" || rules.length) && !approved) {
+    add(`${info.risk === "High" ? "Risk is High" : `It changes rules files (${rules.join(", ")})`}, so ${owner} must tick "Read and approve".`);
+  }
+  const risky = files.filter((f) => matchesAny(f, config.highRiskPaths));
+  if (risky.length && !approved) add(`It changes high-risk paths (${risky.join(", ")}), so ${owner} must tick "Read and approve".`);
+  if (config.flow === "release") {
+    if (head === main) add(`${main} into ${base}: ${owner} merges this one.`);
+    if (base === main && !head.startsWith("hotfix/")) add(`Only a hotfix/ branch merges into ${main} by an agent. ${owner} merges ${head}.`);
+    if (base.startsWith("release/") && head.startsWith("release/")) add(`A release branch into another: ${owner} merges this one.`);
+  }
+  for (const extra of config.ownerMergesHeads ?? []) {
+    if (new RegExp(extra).test(head)) add(`Branches matching ${extra} are merged by ${owner}.`);
+  }
+  return problems;
+}
+
+function main() {
+  const args = process.argv.slice(2);
+  const value = (flag) => {
+    const i = args.indexOf(flag);
+    return i >= 0 ? args[i + 1] : undefined;
+  };
+  const root = repoRoot();
+  let config;
+  const bodyFile = value("--body-file");
+  const prNumber = value("--pr");
+  const merge = args.includes("--merge");
+  const problems = [];
+  let body;
+  let pr = null;
+
+  try {
+    if (prNumber) {
+      const fields = "body,headRefOid,baseRefOid,baseRefName,headRefName,state";
+      pr = JSON.parse(gh(["pr", "view", prNumber, "--json", merge ? fields + ",reviews" : fields]));
+      body = pr.body;
+    } else if (bodyFile) {
+      body = readFileSync(bodyFile, "utf8");
+    } else {
+      console.error("Usage: pr-check.mjs --body-file <file> | --pr <n> [--merge --head-commit <sha>]");
+      process.exit(2);
+    }
+  } catch (error) {
+    console.error(`pr-check: could not read the pull request body: ${error.message.split("\n")[0]}`);
+    process.exit(2);
+  }
+
+  if (pr && value("--base") && value("--base") !== pr.baseRefName) throw new Error("--base must match the PR target.");
+  let changedTests = [];
+  let evidence;
+  let expectedTarget;
+  if (merge) {
+    if (!pr) throw new Error("--merge needs --pr <n>.");
+    evidence = mergeEvidence(pr);
+    config = evidence.config;
+    // Compare the exact GitHub commits. This also covers deleted paths and large file lists.
+    const diff = changedPaths(config, pr.baseRefOid, pr.headRefOid);
+    changedTests = diff.tests;
+    pr.files = diff.files;
+  } else {
+    config = loadConfig(root);
+    const branch = pr?.headRefName ?? currentBranch();
+    const target = value("--base") ?? pr?.baseRefName ?? targetFor(branch, config);
+    const resolve = (ref) => git(["rev-parse", "--verify", "--quiet", "--end-of-options", ref + "^{commit}"]);
+    const targetCommit = resolve("refs/remotes/origin/" + target) ?? resolve("refs/heads/" + target);
+    if (value("--base") && !targetCommit) throw new Error("Fetch the requested target before checking this PR.");
+    if (targetCommit) config = targetConfig(targetCommit) ?? config;
+    expectedTarget = targetFor(branch, config);
+    const base = targetCommit && git(["merge-base", targetCommit, "HEAD"]);
+    if (base && (!pr || currentBranch() === pr.headRefName)) changedTests = changedPaths(config, base).tests;
+  }
+
+  const { problems: bodyProblems, info } = checkBody(body, { owner: config.owner, mode: merge ? "merge" : "open", changedTests });
+  problems.push(...bodyProblems);
+  if (!merge && value("--base") && value("--base") !== expectedTarget) {
+    // The owner takes release backports and merges from a separate checkout.
+    const ownerMerge = info.boxes.some((box) => new RegExp(`^${escape(config.owner)} merges\\b`, "i").test(box.label));
+    if (!ownerMerge || config.flow !== "release") problems.push("Expected PR target " + expectedTarget + ".");
+  }
+  if (merge) {
+    const reviewCarried = info.carry && carryReview(pr.baseRefOid, evidence.expectedTarget, info.review, pr.headRefOid);
+    problems.push(...mergeProblems({ pr, info, headCommit: value("--head-commit"), reviewCarried, ...evidence }));
+  }
+
+  if (problems.length) {
+    console.error(`pr-check: ${problems.length} problem(s) (docs/harness/pull-requests.md):`);
+    for (const p of problems) console.error(`  - ${p}`);
+    process.exit(1);
+  }
+  console.log(merge ? "pr-check: the merge is allowed." : "pr-check: the body passes.");
+}
+
+if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("pr-check.mjs")) {
+  try {
+    main();
+  } catch (error) {
+    console.error("pr-check: " + error.message);
+    process.exitCode = 2;
+  }
+}

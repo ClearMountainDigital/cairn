@@ -1,0 +1,148 @@
+{
+  "$comment": "Cairn settings. Docs: docs/harness/README.md. A change here is High risk.",
+  "project": "Cairn",
+  "owner": "Chris",
+  "defaultBranch": "main",
+  "flow": "trunk",
+  "branches": {
+    "prefixes": [
+      "feat/",
+      "fix/",
+      "hotfix/",
+      "chore/",
+      "docs/",
+      "refactor/",
+      "perf/",
+      "test/",
+      "build/",
+      "ci/"
+    ],
+    "exemptPrefixes": [
+      "dependabot/",
+      "renovate/",
+      "revert/"
+    ],
+    "bannedWords": [
+      "claude",
+      "codex"
+    ],
+    "maxSlugLength": 50
+  },
+  "gate": {
+    "pr": [
+      {
+        "name": "distribution version",
+        "run": "npm run check:version -- origin/main"
+      },
+      {
+        "name": "unit tests",
+        "run": "npm run test"
+      },
+      {
+        "name": "browser tests",
+        "run": "npm run test:browser"
+      }
+    ],
+    "release": [
+      {
+        "name": "unit tests",
+        "run": "npm run test"
+      },
+      {
+        "name": "browser tests",
+        "run": "npm run test:browser"
+      }
+    ],
+    "prePush": [
+      {
+        "name": "unit tests",
+        "run": "npm run test"
+      },
+      {
+        "name": "browser tests",
+        "run": "npm run test:browser"
+      }
+    ],
+    "preCommit": [
+      {
+        "name": "staged whitespace",
+        "run": "git diff --cached --check"
+      }
+    ],
+    "onEdit": []
+  },
+  "envFiles": [],
+  "rulesFiles": [
+    "AGENTS.md",
+    "CLAUDE.md",
+    "REVIEW.md",
+    "harness.config.json",
+    ".claude/settings.json",
+    ".claude/agents/",
+    ".codex/",
+    ".agents/skills/merge/",
+    "scripts/harness/",
+    ".githooks/",
+    ".github/PULL_REQUEST_TEMPLATE.md",
+    ".github/workflows/",
+    "docs/harness/releases.md",
+    "docs/harness/change-reviewer.md",
+    "docs/harness/pull-requests.md",
+    "docs/harness/hooks.md"
+  ],
+  "highRiskPaths": [
+    "^template/",
+    "^lib/",
+    "^setup[.]mjs$",
+    "^scripts/",
+    "^package[.]json$"
+  ],
+  "ownerMergesHeads": [],
+  "blockSnapshotUpdates": true,
+  "harnessVersion": "2.0.0",
+  "harnessRevision": "sha256:71db86de8e6bc36e0c9f8eef42e8c476067c66928ed6bcb8aa518d1d2d2b8902",
+  "installation": {
+    "agents": [
+      "claude",
+      "codex"
+    ],
+    "gitHooks": true,
+    "packageScripts": false,
+    "files": {
+      ".agents/skills/merge/SKILL.md": "c5b2411055706da50e4fd4bcda1de09f4cb8555be42e3d82b3b4cf89e58e8ce9",
+      ".agents/skills/pull-request/SKILL.md": "4d3677fad46184999ca379d6953da9e6dd2d28951f004130cd5800384a487f25",
+      ".claude/agents/change-reviewer.md": "154c2ae854ff075a343f434daead97f7c3d665c6114a7e3717567fc1125cd100",
+      ".claude/agents/test-steward.md": "f9e71cc023acd588158d6be7787363dac8c23d67912ca3515c1fc62e5a49cc35",
+      ".githooks/pre-commit": "30c35a1dd7606498abdbf39a22231a4c3169e9e80ec6d6e9811c883186bda24a",
+      ".githooks/pre-push": "a737ad13e9ecd516487bf88f21c64184325db94ecfd358ea3261d1ba82b1fdf5",
+      ".github/PULL_REQUEST_TEMPLATE.md": "e3d45c6443c38968896eb5ed48a55fcb3af06d0d44f14c95120853f4c25f8cbd",
+      "docs/harness/README.md": "73e6e586bc5a48dfd99df8b1e37d82c560a720714b4eb8daa8d5dc2780af95c0",
+      "docs/harness/branch-naming.md": "05b78588051b3e8ea227f536536da858855f484b41d4177fb6d42d31adc9152d",
+      "docs/harness/hooks.md": "473d0c3dda8a24f138677ac7315dc9860f71c1ba26a2039fe01ca432463b3033",
+      "docs/harness/pr-media.md": "6029b49ca3888d681cd3b3a232b3a6918642ac3cbc5e9a563c9a5d29e0476a5c",
+      "docs/harness/pull-requests.md": "1a5101603d33f44da64324aa7aca379a3bddada0a4299c912f51384ab967e203",
+      "docs/harness/releases.md": "13d49cc207c50f0d90481b3e2c8257b200a9afa179868b47408c5c4be33eab0e",
+      "docs/harness/testing.md": "a9bb281fff67f334f74a87007e0984c579b58507c84ae1a0fbc5b88541b8a5bf",
+      "docs/harness/writing.md": "29af95fc8457e4eaceb8792cf4b9645fa466739a4928e33c44731b49916e9c24",
+      "scripts/harness/capture.mjs": "2bcc876e5087f0d81ed8e1b649785e38af561c1325db4fa5a17308dcb5084342",
+      "scripts/harness/check-branch-name.mjs": "4888821e53347db60a4a8b759259d908c9fbf56daa3927066a09bafa3349a0df",
+      "scripts/harness/gate.mjs": "c78460827f55d72b1df3432afb9bd48aefc77ab35090fa13f19674885130d25e",
+      "scripts/harness/git-hooks.mjs": "a9f56969b39d5c12ed234ab73ddd3dae58ea88cbf77bb77919727e1004ff39b3",
+      "scripts/harness/handoff.mjs": "2fc10764dcfc3e0065c921ac2a4cf892c3cb58f09fe92204bebe7a4f45b06904",
+      "scripts/harness/hooks/guard-bash.mjs": "c8b91d14b2060379d3107d96cbcd0845242abe35b297b735fca30b989be5482d",
+      "scripts/harness/hooks/post-edit.mjs": "f12cd7d8625a423afdd2727d6a527ae9c07c42005e0623d7424436bb28e522a6",
+      "scripts/harness/hooks/session-start.mjs": "4fab328726ca3889be074fc545e17effb38cf53a49720d194002ff18b2263d3d",
+      "scripts/harness/hooks/stop-reminder.mjs": "b18a5f72fd4f06c6fb0dc8bcee56b9dddcb715d4db233d4c823565bb25b89de0",
+      "scripts/harness/lib.mjs": "673ad97e4dc6ec28793ca5557460d35f55dccd1eadec23df5432aecefe836b1c",
+      "scripts/harness/next-release.mjs": "f2ba5ad5c9ec2c46177847658a6f68eb185af4c37990683b3689176f4475f7f9",
+      "scripts/harness/pr-check.mjs": "ee5f97f9852edb105e5eac975f88b5ddab64c74c5d4ae6cb0dcc2a9aeabb1696",
+      "scripts/harness/pr-evidence.mjs": "87727b761e265900186a1cc6bcf70f357833f1d156cc95e6577ef30fae9b6999",
+      "scripts/harness/prove-red.mjs": "c757519b8641277051fa55e717c134773a1a25b0b10ce34b918a45d751167056",
+      "scripts/harness/review-still-valid.mjs": "d13ab81553e57e86fb5ca7e99a58b02faf8a50ac35202fe8135b7fa737285ecf",
+      "scripts/harness/tag-release.mjs": "3d2c377dab5fcfc21e76e51e77284a17334dddb294725c6edf0c26415beda0ca",
+      "scripts/harness/target-branch.mjs": "95e2093f3c5915cf87c88ca341cb865b34a18b395dfc9a03bc859b9a31dc46e4",
+      "scripts/harness/workspace.mjs": "bb2193cc828fca191df4bbf70f8ca39806533ffbee7e2930510c07face5a09ea",
+      "scripts/harness/worktree-setup.mjs": "702de3dbb8185e3974f663e71d5c638cc6ea4fbd171c0c418202b569273b309a"
+    }
+  }
+}

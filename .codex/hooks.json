@@ -1,0 +1,46 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/../scripts/harness/hooks/session-start.mjs\"; [ -f \"$f\" ] || f=\"$(git rev-parse --show-toplevel 2>/dev/null)/scripts/harness/hooks/session-start.mjs\"; if [ -f \"$f\" ]; then exec node \"$f\"; fi; cat >/dev/null"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/../scripts/harness/hooks/guard-bash.mjs\"; [ -f \"$f\" ] || f=\"$(git rev-parse --show-toplevel 2>/dev/null)/scripts/harness/hooks/guard-bash.mjs\"; if [ -f \"$f\" ]; then exec node \"$f\"; fi; cat >/dev/null"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "apply_patch|Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/../scripts/harness/hooks/post-edit.mjs\"; [ -f \"$f\" ] || f=\"$(git rev-parse --show-toplevel 2>/dev/null)/scripts/harness/hooks/post-edit.mjs\"; if [ -f \"$f\" ]; then exec node \"$f\"; fi; cat >/dev/null"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/../scripts/harness/hooks/stop-reminder.mjs\"; [ -f \"$f\" ] || f=\"$(git rev-parse --show-toplevel 2>/dev/null)/scripts/harness/hooks/stop-reminder.mjs\"; if [ -f \"$f\" ]; then exec node \"$f\"; fi; cat >/dev/null"
+          }
+        ]
+      }
+    ]
+  }
+}

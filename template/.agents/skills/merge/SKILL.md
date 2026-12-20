@@ -16,9 +16,11 @@ git show origin/<target>:docs/harness/releases.md
 
 ## 1. Is it yours to merge?
 
-Run `node scripts/harness/pr-check.mjs --pr <n> --merge`. When it says the merge is the owner's
-(a `merges:` box, a box not ticked, High risk without `Read and approve`, a merge the owner
-makes personally), stop. Tell the owner what waits for them, in one line each.
+Check the PR branch, head and owner checklist with
+`gh pr view <n> --json baseRefName,headRefName,headRefOid,body`. Work in the checkout of that
+head. Stop for an owner-only merge. If a decision is outstanding on the current revision, tell
+the owner what waits for them. If earlier checks or approvals cover an older revision, refresh
+the evidence below before asking again.
 
 ## 2. The review loop
 
@@ -29,34 +31,34 @@ makes personally), stop. Tell the owner what waits for them, in one line each.
    review marks it so, or you prove it (a failing test, exact steps, the diff itself).
 4. For each important finding not confirmed: try to prove it. If you cannot, open an issue and
    name it in the pull request body.
-5. Fix each confirmed important finding, commit, push, and go back to 1.
+5. Fix each confirmed important finding, commit, and go back to 1. Push after the gate passes.
 6. Stop and ask the owner when a fix needs their decision.
 7. Stop when two rounds in a row find a confirmed important finding of the same kind. Add the
    `Do not merge yet: review loop stopped, same kind of finding twice` box with a new design, and
    tell the owner.
 8. Open one issue for each older bug the review found.
 
-A review of an earlier commit carries over only when the target branch's copy of the script says
-so:
-
-```bash
-dir="$(mktemp -d)" && git show origin/<target>:scripts/harness/review-still-valid.mjs > "$dir/r.mjs" && node "$dir/r.mjs" <reviewed> <head> <target>; rm -rf "$dir"
-```
-
-Only the printed line `review still valid` counts.
+A review can carry over when the only change is merging the target. Record the earlier
+commit as `**Review:** carried from <full SHA>`. The merge check runs the target's
+`review-still-valid.mjs` and refuses an invalid carry-over. If it refuses, review again.
 
 ## 3. Merge
 
+Push any new commits. Use `git rev-parse HEAD` for the full current commit ID below.
+Confirm it matches the PR head. Update stale Gate, Review and test declarations in a body
+file using [the PR format](../../../docs/harness/pull-requests.md). If you need to change the
+body, clear the owner boxes, update the commit, and ask for fresh approval. Never tick a box.
+
 ```bash
-git fetch origin
-git merge-base --is-ancestor origin/<target> <reviewed commit>
+node scripts/harness/pr-check.mjs --pr <n> --merge --head-commit <sha>
 ```
 
-Exit `1`: the target moved. Merge it in, push, and go back to step 2. Exit `0`: merge at once,
-as one command, alone:
+If the target moved, repeat step 2 against the refreshed target. If an owner check is
+outstanding, tell the owner what is needed and wait. Resolve any other errors and rerun
+the check. On success, merge immediately with the same full head ID in one command:
 
 ```bash
-gh pr merge <n> --merge --match-head-commit <reviewed commit>
+gh pr merge <n> --merge --match-head-commit <sha>
 ```
 
 ## 4. Report publication and the primary checkout

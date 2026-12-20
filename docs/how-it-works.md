@@ -47,6 +47,8 @@ scripts/harness/
   lib.mjs                      config, git, target branch
   target-branch.mjs            prints where new work merges
   handoff.mjs                  verifies a merge and reports the primary checkout
+  next-release.mjs             verifies the published merge before opening the next branch
+  pr-evidence.mjs              checks the PR revision, target and local gate result
   check-branch-name.mjs        the branch rule
   gate.mjs                     pr | release | pre-push | pre-commit
   pr-check.mjs                 the body format and the merge rules
@@ -82,7 +84,7 @@ REVIEW.md                      what /code-review checks (Codex reads it through 
 | Code review rules | `REVIEW.md`, read by `/code-review` | `REVIEW.md`, named in `AGENTS.md` |
 | Release skill started only by a person | `disable-model-invocation: true` | `agents/openai.yaml`, `allow_implicit_invocation: false` |
 | Skills | `.claude/skills/` (links) | `.agents/skills/` |
-| Reviewer agents | `.claude/agents/` as subagents | the same files, followed as instructions |
+| Reviewer agents | `.claude/agents/` as subagents | shared change review and testing guides in `docs/harness/` |
 | Hook input | JSON on stdin: `tool_name`, `tool_input.command`, `cwd` | the same |
 | Refusing a command | exit 2, reason on stderr | the same |
 
@@ -111,19 +113,26 @@ in the main checkout falls back to the current checkout's.)
 - `{files}`: the changed (or staged, or edited) files that match `files`. A step with `{files}`
   and no match is skipped.
 - The PR gate stops at the first failure. The release gate runs everything and lists failures.
-- A PR gate pass on a clean tree records the commit; `pre-push` skips its steps for that commit.
+- A run that skips every step fails. A clean task commit checked against a refreshed target
+  gets a local record under `.git/harness/gate-evidence/` with the head, target branch, target
+  commit and commands run. Pre-push skips only matching commands for all pushed commits.
+- A merge requires that record in the same Git repository. If you change clones or the target
+  moves, refresh the branch and run the gate again. The review statement is the agent's
+  report. Carrying over an earlier review requires the target branch's validation script.
 
 ## The rules files
 
 `rulesFiles` lists the files that hold the rules: the harness scripts, hooks, the agent files,
 the merge docs and this config. A pull request that changes one is High risk, and `pr-check
---merge` refuses an agent merge until the owner ticks `Read and approve`. So an agent cannot
-loosen its own rules. Add the project's own sensitive paths to `highRiskPaths` (for example
-`^db/migrations/`, `^src/auth/`): they need the same approval.
+--merge` refuses an agent merge until the owner ticks `Read and approve`. Add sensitive paths such as `^src/auth/` to `highRiskPaths` to require
+the same approval. A checked box records a decision for a commit. It cannot identify who
+ticked it. Set `ownerGitHubLogin` in `harness.config.json` to a GitHub username when you
+also want a GitHub approval from that account on the current revision of PRs with owner
+boxes. Choose a reviewer who can approve the PR.
 
 ## What is not automated
 
 - **The code review.** The `merge` skill runs it and sorts its findings; the review tool is the
   agent's own (`/code-review` in Claude Code, `codex review` in Codex).
 - **Which work touches sign-in or money.** The agent declares the risk; the review checks it.
-- **Deploys.** The release skill stops at the tag and tells the owner what waits for them.
+- **Deploys.** The release skill waits for publication. Only deploy when the project authorises it.

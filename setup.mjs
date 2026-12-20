@@ -19,6 +19,8 @@
  *   --dry-run               preview file and Git changes, write nothing
  *   --no-package-scripts    do not add npm scripts to package.json
  *   --no-git-hooks          do not set core.hooksPath
+ *   --git-hooks             allow registration after an earlier opt-out
+ *   --package-scripts       allow adding npm scripts after an earlier opt-out
  *   --yes, -y               ask nothing; use the options and defaults
  *
  * Run again with --update to upgrade a project to a newer harness.
@@ -27,9 +29,9 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
-import { detect } from "./lib/detect.mjs";
+import { describeChecks, detect } from "./lib/detect.mjs";
 import { distributionIdentity } from "./lib/distribution.mjs";
-import { git, planInstallation, readSettings } from "./lib/installation-plan.mjs";
+import { git, installedAgents, planInstallation, readSettings } from "./lib/installation-plan.mjs";
 
 export { render, mergeBlock, mergeHooks } from "./lib/installation-plan.mjs";
 
@@ -38,7 +40,7 @@ const TEMPLATE = join(HERE, "template");
 const { version: VERSION, revision: REVISION } = distributionIdentity(HERE);
 
 function parseArgs(argv) {
-  const o = { agents: "claude,codex", packageScripts: true, gitHooks: true };
+  const o = {};
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const next = () => {
@@ -60,6 +62,8 @@ function parseArgs(argv) {
     else if (a === "--dry-run") o.dryRun = true;
     else if (a === "--no-package-scripts") o.packageScripts = false;
     else if (a === "--no-git-hooks") o.gitHooks = false;
+    else if (a === "--git-hooks") o.gitHooks = true;
+    else if (a === "--package-scripts") o.packageScripts = true;
     else if (a === "--yes" || a === "-y") o.yes = true;
     else if (a === "--help" || a === "-h") o.help = true;
     else throw new Error(`Unknown option ${a}. Run with --help.`);
@@ -131,6 +135,18 @@ async function main() {
     throw new Error("Set up Cairn in a Git working tree rather than a bare repository.");
   }
   const settings = readSettings(targetDir, "harness.config.json");
+  const saved = settings?.value.installation;
+  const legacy = !saved && settings?.value.harnessVersion;
+  if (legacy) {
+    // Carry forward the visible integrations rather than introducing a second client.
+    const clients = installedAgents(targetDir);
+    if (clients.length) o.agents ??= clients.join(",");
+    o.gitHooks ??= git(targetDir, ["config", "--get", "core.hooksPath"]) === ".githooks";
+    o.packageScripts ??= Boolean(readSettings(targetDir, "package.json")?.value.scripts?.["gate:pr"]);
+  }
+  o.agents ??= saved?.agents?.join(",") ?? "claude,codex";
+  o.packageScripts ??= saved?.packageScripts ?? true;
+  o.gitHooks ??= saved?.gitHooks ?? true;
   const a = await ask(o, settings?.value);
   const today = new Date().toISOString().slice(0, 10);
   const vars = {
@@ -164,15 +180,18 @@ async function main() {
   const list = (title, items) => items.length && process.stdout.write(`\n${title}\n${items.map((i) => `  ${i}`).join("\n")}\n`);
   process.stdout.write(`\nCairn v${VERSION} → ${targetDir}${o.dryRun ? "  (dry run: nothing written)" : ""}\n`);
   process.stdout.write(`Project ${a.name} · owner ${a.owner} · ${a.flow} flow · default branch ${a.defaultBranch} · agents ${[...a.agents].join(", ")} · stack ${detected.stack}\n`);
+  process.stdout.write(`Git hooks: ${plan.hookSummary} · Add npm scripts: ${o.packageScripts ? "yes" : "no"}\n`);
+  process.stdout.write(describeChecks(detected, plan.config.gate) + "\n");
   list("Written:", report.written);
   list("Updated:", report.updated);
-  list("Left as they were (the project's own; --update rewrites only the harness's files, --force everything):", report.skipped);
+  list("Removed:", report.removed);
+  list("Left unchanged:", report.skipped);
   for (const warning of report.warnings) console.warn(warning);
   process.stdout.write(`
 Next:
   1. Read harness.config.json. Check the gate steps match this project's real checks.
   2. Fill in "Project facts" in AGENTS.md, the words in CONTEXT.md, and the invariants in
-     .claude/agents/change-reviewer.md.
+     docs/harness/change-reviewer.md.
   3. Run the PR gate once: node scripts/harness/gate.mjs pr
   4. With a baseline commit, run node scripts/harness/check-branch-name.mjs chore/install-cairn
      before creating the install branch. Commit only the harness changes.${

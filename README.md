@@ -45,9 +45,10 @@ git clone https://github.com/ClearMountainDigital/cairn.git
 node cairn/setup.mjs --target ./my-project --dry-run
 ```
 
-Review the proposed files and hooks (scripts that run automatically). If your project
-already uses Git hooks, add `--no-git-hooks` to keep the current hook directory active
-during installation. Otherwise, install with the command below.
+Review the proposed files, commands and hooks (scripts that run automatically).
+Cairn keeps an existing Git hook directory active when it finds configured or executable
+hooks. If that happens, review how to integrate the checks with your current hooks.
+To install, run the same command without `--dry-run`.
 
 ```bash
 node cairn/setup.mjs --target ./my-project
@@ -105,11 +106,12 @@ and [how to capture screenshots and video](template/docs/harness/pr-media.md).
 | **Review** | The agent fixes confirmed bugs the change introduces or worsens, reruns checks and reviews again. It tracks older bugs separately. |
 | **Merge** | The agent can merge routine work after the checks pass. Releases, changes to sign-in or payments, and edits to the rules need the owner. |
 
-**What Cairn checks.** When the agent uses the GitHub CLI, Cairn checks the pull request
-format, the boxes and the commit they refer to. It relies on the agent to flag sensitive
-work and on the reviewer to judge the evidence. Add paths that always need your review,
-such as billing code, to [`highRiskPaths`](docs/how-it-works.md#the-rules-files).
-See [what the hooks enforce](template/docs/harness/hooks.md).
+**What Cairn checks.** Before an agent merges through the GitHub CLI, Cairn checks the
+target branch, the local check results and the commit IDs in the pull request. It
+checks that required boxes are ticked. You can also [require a GitHub review from a
+named owner](docs/how-it-works.md#the-rules-files). The reviewer still needs to judge
+whether the evidence proves the fix. Add sensitive paths such as billing code to
+`highRiskPaths` so they always need your review.
 
 ## Choose a branching flow
 
@@ -151,17 +153,19 @@ If you already have `AGENTS.md`, `CLAUDE.md` or `REVIEW.md`, setup adds a marked
 and keeps your own instructions. It merges hooks into existing Claude Code settings.
 
 Before upgrading, save your work and preview the update from the parent directory.
-Repeat any setup options you want to keep, such as `--agents codex` or `--no-git-hooks`.
 
 ```bash
 node cairn/setup.mjs --target ./my-project --update --dry-run
 ```
 
-Check the list for files you maintain yourself, especially Git hooks and the pull request
-template. An update can replace those files even if setup originally left them alone.
-When you’re happy with the plan, repeat the command without `--dry-run`.
+Read the [2.0 upgrade notes](docs/setup-reference.md#upgrade-a-project), especially
+if you have open pull requests. Check the proposed changes and any files Cairn
+could not update automatically. When ready, repeat the command without `--dry-run`.
 
-Setup preserves your project's gate commands and existing Verify workflow.
+Setup saves your agent, hook and package script choices. It preserves your project's
+check commands and existing Verify workflow. Check that the commands cover every
+language you use.
+
 Use `node cairn/setup.mjs --version` to compare the installer version and fingerprint
 with the values in your project's `harness.config.json`.
 
@@ -172,8 +176,24 @@ with the values in your project's `harness.config.json`.
 | [Testing rules](template/docs/harness/testing.md) | What to do when an existing test fails |
 | [Review and release rules](template/docs/harness/releases.md) | When to stop a review, ask the owner or publish a release |
 
-To test Cairn itself, run `npm test` in the Cairn checkout. The suite installs Cairn
-in temporary projects and exercises the checks.
+## Working on Cairn
+
+Cairn uses its own [rules](AGENTS.md), [hooks](docs/harness/hooks.md) and
+[checks](harness.config.json). Contributors work on task branches targeting `main`.
+Run `npm test` for the installer and command tests. For the full gate, use Node 22 and
+a full clone. Set up the browser and Git hooks, then run the gate from your task branch.
+
+```bash
+npm ci
+npx --no-install playwright install chromium
+node scripts/harness/worktree-setup.mjs
+node scripts/harness/gate.mjs pr --catch-up
+```
+
+When changing the installer or [templates](template/), [bump the version](docs/setup-reference.md)
+and run `node setup.mjs --target . --update --yes`. Review and commit the refreshed files
+with the change. The test suite compares them with a fresh installation. GitHub runs
+the release gate on pull requests and on `main` before publishing a new version.
 
 ---
 

@@ -66,11 +66,17 @@ For commit: <the pull request's head commit>
 
 **Tests:**
 
+<!-- Use the full output of git rev-parse HEAD in both lines.
+     Gate format is "passed on <full SHA>".
+     Review format is "clean on <full SHA>" or "carried from <earlier full SHA>".
+     Report any outstanding failures honestly and wait for a new check. -->
 **Gate:**
 
 **Review:**
 
-<!-- A TEST-CHANGE: block goes here when the PR changes or deletes a test
-     (docs/harness/testing.md). -->
+<!-- Include a separate block for each changed or deleted test (docs/harness/testing.md).
+TEST-CHANGE: FIXTURE-DRIFT
+  tests/example.test.js
+  Updated the fixture to match the new response. -->
 
 </details>
