@@ -154,7 +154,9 @@ gh pr merge <n> --merge --match-head-commit <reviewed commit>
 
 ## The review loop
 
-1. Run a code review of the pull request at a high effort level.
+1. Run a code review of the pull request at a high effort level, with older bugs included. In
+   Claude Code: `/code-review high --include-pre-existing <pull request>`. Without the option,
+   the review leaves out bugs that were there before the change, and step 8 finds nothing.
 2. An **important** finding is a bug the pull request adds or makes worse. Only a **confirmed**
    important finding stops the merge: the review marks it confirmed, or you prove it with a
    failing test, the exact steps that make it happen, or the diff itself.
