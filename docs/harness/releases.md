@@ -61,16 +61,16 @@ An agent merges its own pull request when all of these hold:
    `scripts/harness/review-still-valid.mjs`, taken from the target branch, prints
    `review still valid`. The check compares all paths in the original and final changes,
    including paths that disappeared during conflict resolution.
-4. Every "Needs Chris" box is ticked by Chris on GitHub, and the `For commit:` line names
+4. Every "Needs the owner" box is ticked by the owner on GitHub, and the `For commit:` line names
    the head commit. If `ownerGitHubLogin` is configured and there are boxes, the named
    account must also have approved that commit on GitHub.
 5. `node scripts/harness/pr-check.mjs --pr <n> --merge --head-commit <sha>` passes. The agent hook runs it on every
    `gh pr merge`.
 
-Chris merges these personally:
+Leave the following merges to the owner.
 
-- A pull request with a `- [ ] Chris merges: <why>` box.
-- A pull request whose risk is High, until Chris ticks its `Read and approve` box.
+- A pull request with a `- [ ] the owner merges: <why>` box.
+- A pull request whose risk is High, until the owner ticks its `Read and approve` box.
 
 Right before the merge, check that the branch still holds the newest target:
 
@@ -99,11 +99,11 @@ gh pr merge <n> --merge --match-head-commit <reviewed commit>
    issue for it, name the issue in the pull request body, and let it pass.
 4. Fix every confirmed important finding, commit, push, and run the PR gate again.
 5. Go back to step 1. The number of rounds has no limit.
-6. Stop and ask Chris when a fix needs a decision that is Chris's.
+6. Stop and ask the owner when a fix needs a decision that is the owner's.
 7. Stop when two rounds in a row each find a confirmed important finding of the same kind (the
    same gap in the same rule or code). The design is wrong, so more rounds will not fix it. Add
-   `- [ ] Do not merge yet: review loop stopped, same kind of finding twice` to "Needs Chris",
-   with the findings and a new design under it, and tell Chris.
+   `- [ ] Do not merge yet: review loop stopped, same kind of finding twice` to "Needs the owner",
+   with the findings and a new design under it, and tell the owner.
 8. Open one issue for each older bug the review finds. Do not fix it in this pull request.
 
 ## After a merge
@@ -148,4 +148,4 @@ Push the tag to start `verify.yml`. If verification fails, fix the problem and r
 
 ## Paid reviews
 
-Never approve a paid review or spend credits on one. Ask Chris.
+Never approve a paid review or spend credits on one. Ask the owner.

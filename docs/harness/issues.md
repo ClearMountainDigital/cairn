@@ -2,7 +2,7 @@
 
 Use this guide for Cairn with GitHub, another tracker or a local task list.
 Follow the project's existing rules for who can approve work. Without a separate
-triage policy, Chris chooses priority and decides when a ticket is Ready.
+triage policy, the owner chooses priority and decides when a ticket is Ready.
 Cairn checks the PR's issue references offline. It never moves a ticket or grants approval.
 
 ## Intake

@@ -43,7 +43,7 @@ function makeProject(name, { flow = "release", files = {} } = {}) {
   git(app, "remote", "add", "origin", join(dir, "origin.git"));
   git(app, "push", "-q", "origin", "main");
   if (flow === "release") git(app, "push", "-q", "origin", "main:refs/heads/release/2027-01-04");
-  const r = node(app, SETUP, "--yes", "--flow", flow, "--owner", "Chris", "--name", name);
+  const r = node(app, SETUP, "--yes", "--flow", flow, "--owner", "the owner", "--name", name);
   assert.equal(r.status, 0, r.stderr + r.stdout);
   return app;
 }
@@ -74,7 +74,7 @@ Screen change: no, a calculation only
 
 **Expected result:** The sum test passes.
 
-## Needs Chris
+## Needs the owner
 
 None
 
@@ -372,7 +372,7 @@ describe("setup", () => {
     writeFileSync(join(dir, ".claude/settings.json"), JSON.stringify({ model: "opus", permissions: { allow: ["Bash(make *)"], deny: ["Bash(git status *)"] }, hooks: { Stop: [{ hooks: [{ type: "command", command: "echo mine" }] }] } }));
     writeFileSync(join(dir, ".worktreeinclude"), "node_modules\n");
     writeFileSync(join(dir, "REVIEW.md"), "# Review\n\nCheck the money maths.\n");
-    const r = node(dir, SETUP, "--yes", "--owner", "Chris");
+    const r = node(dir, SETUP, "--yes", "--owner", "the owner");
     assert.equal(r.status, 0, r.stderr);
     const agents = readFileSync(join(dir, "AGENTS.md"), "utf8");
     assert.match(agents, /Keep this line\./);
@@ -584,7 +584,7 @@ describe("pull request check", () => {
   });
 
   test("refuses a ticked box, High risk without approval, and a stray closing word", () => {
-    let r = check(GOOD_BODY.replace("## Needs Chris\n\nNone", "## Needs Chris\n\nFor commit: abc1234\n- [x] Check on a phone"));
+    let r = check(GOOD_BODY.replace("## Needs the owner\n\nNone", "## Needs the owner\n\nFor commit: abc1234\n- [x] Check on a phone"));
     assert.match(r.stderr, /is ticked/);
     r = check(GOOD_BODY.replace("Low, one function.", "High, billing."));
     assert.match(r.stderr, /Read and approve/);
@@ -616,15 +616,15 @@ describe("pull request check", () => {
       expectedTarget: pr.baseRefName,
       gateEvidence: { head: HEAD_SHA, target: pr.baseRefName, base: pr.baseRefOid },
     };
-    const clean = checkBody(GOOD_BODY, { owner: "Chris", mode: "merge" }).info;
+    const clean = checkBody(GOOD_BODY, { owner: "the owner", mode: "merge" }).info;
     assert.deepEqual(mergeProblems({ ...evidence, pr, info: clean, config, headCommit: HEAD_SHA }), []);
     assert.match(mergeProblems({ ...evidence, pr, info: clean, config }).join(), /--head-commit/);
     assert.match(mergeProblems({ ...evidence, pr: { ...pr, baseRefName: "main" }, info: clean, config, headCommit: HEAD_SHA }).join(), /Only a hotfix/);
     assert.match(mergeProblems({ ...evidence, pr: { ...pr, files: [{ path: "scripts/harness/gate.mjs" }] }, info: clean, config, headCommit: HEAD_SHA }).join(), /rules files/);
-    const boxed = checkBody(GOOD_BODY.replace("## Needs Chris\n\nNone", "## Needs Chris\n\nFor commit: abc1234\n- [ ] Check on a phone"), { owner: "Chris", mode: "merge" }).info;
+    const boxed = checkBody(GOOD_BODY.replace("## Needs the owner\n\nNone", "## Needs the owner\n\nFor commit: abc1234\n- [ ] Check on a phone"), { owner: "the owner", mode: "merge" }).info;
     assert.match(mergeProblems({ ...evidence, pr, info: boxed, config, headCommit: HEAD_SHA }).join(), /not ticked/);
-    const owners = checkBody(GOOD_BODY.replace("## Needs Chris\n\nNone", "## Needs Chris\n\nFor commit: abc1234\n- [x] Chris merges: it goes live"), { owner: "Chris", mode: "merge" }).info;
-    assert.match(mergeProblems({ ...evidence, pr, info: owners, config, headCommit: HEAD_SHA }).join(), /Chris merges this one/);
+    const owners = checkBody(GOOD_BODY.replace("## Needs the owner\n\nNone", "## Needs the owner\n\nFor commit: abc1234\n- [x] the owner merges: it goes live"), { owner: "the owner", mode: "merge" }).info;
+    assert.match(mergeProblems({ ...evidence, pr, info: owners, config, headCommit: HEAD_SHA }).join(), /the owner merges this one/);
   });
 });
 

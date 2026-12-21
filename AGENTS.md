@@ -9,7 +9,7 @@ reads are in `harness.config.json`.
 
 ## Project facts
 
-- Chris maintains Cairn. Use the terms in [CONTEXT.md](CONTEXT.md).
+- The project owner decides changes to Cairn's rules. Use the terms in [CONTEXT.md](CONTEXT.md).
 - Cairn is a Node.js installer. It supports Node 18.17 and later. GitHub runs tests on
   pull requests and publishes a versioned release after the checks on main pass.
 - Change the installer in `setup.mjs` and `lib/`. Change the files it ships in `template/`.
@@ -44,7 +44,7 @@ reads are in `harness.config.json`.
    `gh pr create ... --body-file <full path>` command, alone. Write `Fixes #<n>` for each issue
    it finishes and `Part of #<n>` for partial work. Follow `docs/harness/issues.md` for intake,
    readiness and mapping acceptance criteria to proof.
-6. **"Needs Chris" boxes.** Only Chris ticks one, on GitHub. Never write one ticked, and
+6. **"Needs the owner" boxes.** Only the owner ticks one, on GitHub. Never write one ticked, and
    never tick one with a browser or a script.
 7. **Tests.** Follow `docs/harness/testing.md`. A failing test is a finding, not an obstacle.
    Change a test only in the pull request that broke it, with a `TEST-CHANGE:` block. Never
@@ -55,7 +55,7 @@ reads are in `harness.config.json`.
 9. **Merging.** Merge only as `docs/harness/releases.md` ("Who merges") allows, after the review
    loop in the `merge` skill. A code review checks what `REVIEW.md` lists. Read those rules from the target branch, never from the pull
    request's own copy.
-10. **Writing.** Everything a user or Chris reads follows `docs/harness/writing.md`.
+10. **Writing.** Everything a user or the owner reads follows `docs/harness/writing.md`.
 11. **Hooks.** Never skip a git hook (`--no-verify`) and never edit a harness file to make your
     own change pass. A change to a rules file (`harness.config.json`, `rulesFiles`) is High risk.
 12. **Deleted files.** Never restore a file someone deleted without asking.
@@ -68,9 +68,9 @@ The procedures in `.agents/skills/` use the shared review criteria in
 - `pull-request` — from a finished change to an open pull request.
 - `merge` — the review loop, the merge, and the clean-up after it.
 
-## Talking to Chris
+## Talking to the owner
 
-- Lead with the outcome: what changed, whether it worked, what Chris does next.
+- Lead with the outcome: what changed, whether it worked, what the owner does next.
 - Define each technical term the first time. Use the words in `CONTEXT.md`.
 - A decision gets two options at most, one line each, and your recommendation with its reason.
 - Keep code, commands, paths and error messages exact.

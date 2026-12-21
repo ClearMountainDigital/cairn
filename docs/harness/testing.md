@@ -36,7 +36,7 @@ TEST-CHANGE: S-EXPECTED
 - **`COUNTER-STANDARD`** — the test asserts an old design or rule that was replaced on purpose.
   Rewrite it to assert the new rule. Never delete it.
 - **`BEHAVIOUR-CHANGED (#<issue>)`** — the test asserts what the app used to do, and the pull
-  request changes that on purpose: a user or Chris asked for it, or it was a bug already on
+  request changes that on purpose: a user or the owner asked for it, or it was a bug already on
   record before the work began. Name that issue. The rewritten test asserts the new behaviour as
   strictly as the old. An issue an agent opened for its own change does not count.
 - **`FIXTURE-DRIFT`** — the test fakes the database or server, and the app now reads something

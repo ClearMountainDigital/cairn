@@ -12,7 +12,7 @@ reads are in `harness.config.json`.
 <!-- Replace this list with the facts an agent cannot learn from the code: where the app is
      hosted, which service holds the database and how to reach it, which tools send email,
      which MCP servers to use. One line each. -->
-- Owner: {{OWNER}}. Decisions about product, merges to customers and the rules below are {{OWNER}}'s.
+- Ask {{OWNER}} about product decisions, releases to customers and changes to the rules below.
 - Words: use the names in `CONTEXT.md`. A word you invent fails review.
 
 <!-- harness:start — written by Cairn setup; edit harness.config.json or the harness, not this block -->

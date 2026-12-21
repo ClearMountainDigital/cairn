@@ -7,7 +7,7 @@
  * Options:
  *   --target <dir>          the project (default: the current folder)
  *   --name <text>           the project's name (default: the folder name)
- *   --owner <name>          who decides and merges what agents may not (default: git user.name)
+ *   --owner <label>         role or name shown in rules and approval checklists (default: "the owner")
  *   --flow release|trunk    release: work collects on release/YYYY-MM-DD; trunk: work goes to the default branch
  *   --default-branch <name> default: main
  *   --agents claude,codex   which agents to set up (default: both)
@@ -91,7 +91,7 @@ async function ask(o, existing) {
   const target = resolve(o.target ?? process.cwd());
   const defaults = {
     name: existing?.project ?? basename(target),
-    owner: existing?.owner ?? git(target, ["config", "user.name"])?.split(" ")[0] ?? "the owner",
+    owner: existing?.owner ?? "the owner",
     flow: existing?.flow ?? "trunk",
     defaultBranch: existing?.defaultBranch ?? defaultBranch(target),
   };
@@ -104,7 +104,7 @@ async function ask(o, existing) {
       answers[key] = a || def;
     };
     await q("name", "Project name", defaults.name);
-    await q("owner", "Owner (decides what agents may not; written as \"Needs <owner>\")", defaults.owner);
+    await q("owner", "Owner role or name for project files and the approval checklist", defaults.owner);
     await q("flow", "Flow: release (weekly release branch, hotfixes to main) or trunk (all work into main)", defaults.flow);
     await q("defaultBranch", "Default branch", defaults.defaultBranch);
     rl.close();
@@ -182,7 +182,7 @@ async function main() {
 
   const list = (title, items) => items.length && process.stdout.write(`\n${title}\n${items.map((i) => `  ${i}`).join("\n")}\n`);
   process.stdout.write(`\nCairn v${VERSION} → ${targetDir}${o.dryRun ? "  (dry run: nothing written)" : ""}\n`);
-  process.stdout.write(`Project ${a.name} · owner ${a.owner} · ${a.flow} flow · default branch ${a.defaultBranch} · agents ${[...a.agents].join(", ")} · stack ${detected.stack}\n`);
+  process.stdout.write(`Project ${a.name} · approvals by ${a.owner} · ${a.flow} flow · default branch ${a.defaultBranch} · agents ${[...a.agents].join(", ")} · stack ${detected.stack}\n`);
   process.stdout.write(`Git hooks: ${plan.hookSummary} · Add npm scripts: ${o.packageScripts ? "yes" : "no"}\n`);
   process.stdout.write(describeChecks(detected, plan.config.gate) + "\n");
   if (project) list("Review components in docs/harness/checks.md", project.notes);

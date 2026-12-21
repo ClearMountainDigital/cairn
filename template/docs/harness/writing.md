@@ -27,7 +27,7 @@ pages, emails, release notes, pull request summaries and agent messages.
 Every agent message passes this check before it is sent. Read the draft as {{OWNER}}. If a
 sentence makes them stop and say "wait — what?", it is not ready.
 
-1. **The premise is on the page.** {{OWNER}} can follow it without knowing a file, function,
+1. **The premise is on the page.** Make it clear to {{OWNER}} without assuming they know a file, function,
    table or package. Define each technical term the first time.
 2. **Every noun is theirs.** Use the words from `CONTEXT.md` and from {{OWNER}}'s own messages.
 3. **The outcome leads.** First line: what changed, whether it worked, what to do next.
