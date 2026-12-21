@@ -207,3 +207,20 @@ test("6. Report ambiguous Markdown at the source line instead of accepting hidde
     accepted(check(notes.join("\n") + "\n" + declared, revision), "unambiguous text");
   }
 });
+
+test("7. Require literal headers and paths even when a test file name contains a space", t => {
+  const { dir, check, commit } = project(t, "MAINTENANCE");
+  const spaced = "cart test.test.mjs";
+  writeFileSync(join(dir, spaced), readFileSync(join(dir, path)));
+  const head = commit();
+  const complete = maintenance + "\n\n" + addition.replace(path, spaced);
+  for (const revision of [undefined, head]) {
+    // 1. The literal file name works in drafts and committed changes.
+    accepted(check(complete, revision), "literal path");
+    // 2. A sample cannot supply a required space in either line.
+    for (const sample of ["<!-- note -->", "`example`"]) {
+      refused(check(complete.replace(spaced, spaced.replace(" ", sample)), revision), /Line \d+.*path/i);
+      refused(check(complete.replace(": NEW", ":" + sample + "NEW"), revision), /Line \d+.*header/i);
+    }
+  }
+});

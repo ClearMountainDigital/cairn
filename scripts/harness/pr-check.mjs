@@ -60,8 +60,8 @@ export function visibleText(body, inline = "", problems = []) {
       return "";
     }
 
-    // Inline examples must close on this line. Leave a space so fragments
-    // on either side cannot combine into a declaration or a file name.
+    // Inline examples must close on this line. Removing a comment must
+    // preserve the surrounding words, including owner-only decisions.
     const tokens = /<!--|`+/g;
     let text = "", start = 0, token;
     while ((token = tokens.exec(line))) {
@@ -78,24 +78,28 @@ export function visibleText(body, inline = "", problems = []) {
           return "";
         }
         start = tokens.lastIndex = end + 3;
-        text += " ";
       } else {
         const from = tokens.lastIndex;
         let close;
         do { close = tokens.exec(line); } while (close && close[0] !== token[0]);
         if (!close) return reject("Close inline code with matching backticks on this line or use a fenced example.");
         const value = line.slice(from, close.index);
-        text += /^[a-f0-9]{7,40}$/.test(value) ? value : (inline || " ");
+        text += /^[a-f0-9]{7,40}$/.test(value) ? value : inline;
         start = tokens.lastIndex;
       }
     }
-    text += line.slice(start);
-    if (/^\s*TEST-CHANGE:/.test(text) && !/^\s*TEST-CHANGE:/.test(line)) {
-      return reject("Put the TEST-CHANGE header on its own line outside examples.");
-    }
-    return text;
+    return text + line.slice(start);
   });
   if (block) problems.push("Line " + block.number + ": Close the " + (block.marker ? "code fence" : "HTML comment") + " before the end of the pull request.");
+  // Never credit a header or path assembled from fragments around a sample.
+  for (const [index, text] of visible.entries()) {
+    if (!/^\s*TEST-CHANGE:/.test(text)) continue;
+    if (text !== lines[index]) problems.push("Line " + (index + 1) + ": Write the TEST-CHANGE header in plain text.");
+    if (visible[index + 1] !== lines[index + 1]) {
+      problems.push("Line " + (index + 2) + ": Write the exact test path in plain text.");
+      visible[index + 1] = "";
+    }
+  }
   return visible.join("\n");
 }
 
