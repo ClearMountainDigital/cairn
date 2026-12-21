@@ -7,6 +7,7 @@ requests, branches and tags.
 ## Two gates
 
 Both run locally. Their steps are in `harness.config.json` (`gate.pr` and `gate.release`).
+Add `--preview` to either command below to [see which checks apply and why](checks.md).
 
 **The PR gate** runs before every pull request:
 
@@ -20,10 +21,9 @@ node scripts/harness/gate.mjs pr --catch-up
    [workspace command](branch-naming.md#worktrees) to preserve those edits. A project without a
    remote can use its local target branch or run checks before the first commit.
 2. It lists the files the branch changed since it left the target, committed or not.
-3. It runs each step in `gate.pr`. A step with `when` runs only when a changed file matches one
-   of its patterns. `{files}` in a step's command becomes the changed files that match its
-   `files` pattern.
-4. It stops at the first failing step. If all steps were skipped, the gate fails.
+3. It runs the applicable steps in `gate.pr`. A step with `when` runs only when a changed
+   file matches one of its patterns. The `files` pattern filters the paths passed to `{files}`.
+4. It stops at the first failed or unverified step. If all steps were skipped, the gate fails.
    Add a documentation check for documentation-only changes when needed.
 5. After a successful fetch, a pass on a clean task commit saves the head, target, base
    commit and commands under `.git/harness/gate-evidence/`. A rerun clears the old result.
@@ -31,13 +31,13 @@ node scripts/harness/gate.mjs pr --catch-up
    A local-only result cannot authorise a merge. Run the gate again on the clean task
    commit with origin available.
 
-**The release gate** runs every check the project has, on the release candidate:
+**The release gate** runs all enabled release checks on the release candidate:
 
 ```bash
 node scripts/harness/gate.mjs release
 ```
 
-It runs the configured checks and lists every failure. File-scoped steps use tracked files.
+It lists every failed or unverified step. File-scoped steps use tracked files.
 The gate requires at least one check to run.
 
 **CI** (`.github/workflows/verify.yml`) runs the release gate on a clean checkout when a

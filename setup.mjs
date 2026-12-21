@@ -32,6 +32,8 @@ import { fileURLToPath } from "node:url";
 import { describeChecks, detect } from "./lib/detect.mjs";
 import { distributionIdentity } from "./lib/distribution.mjs";
 import { git, installedAgents, planInstallation, readSettings } from "./lib/installation-plan.mjs";
+import { inspectProject } from "./template/scripts/harness/check-plan.mjs";
+import { checkoutFiles } from "./template/scripts/harness/lib.mjs";
 
 export { render, mergeBlock, mergeHooks } from "./lib/installation-plan.mjs";
 
@@ -175,6 +177,7 @@ async function main() {
     gate: detected.gate,
     identity: { harnessVersion: VERSION, harnessRevision: REVISION },
   });
+  const project = gitRoot && inspectProject(plan.config, checkoutFiles(targetDir));
   const report = plan.run({ dryRun: o.dryRun });
 
   const list = (title, items) => items.length && process.stdout.write(`\n${title}\n${items.map((i) => `  ${i}`).join("\n")}\n`);
@@ -182,6 +185,7 @@ async function main() {
   process.stdout.write(`Project ${a.name} · owner ${a.owner} · ${a.flow} flow · default branch ${a.defaultBranch} · agents ${[...a.agents].join(", ")} · stack ${detected.stack}\n`);
   process.stdout.write(`Git hooks: ${plan.hookSummary} · Add npm scripts: ${o.packageScripts ? "yes" : "no"}\n`);
   process.stdout.write(describeChecks(detected, plan.config.gate) + "\n");
+  if (project) list("Review components in docs/harness/checks.md", project.notes);
   list("Written:", report.written);
   list("Updated:", report.updated);
   list("Removed:", report.removed);
@@ -192,7 +196,7 @@ Next:
   1. Read harness.config.json. Check the gate steps match this project's real checks.
   2. Fill in "Project facts" in AGENTS.md, the words in CONTEXT.md, and the invariants in
      docs/harness/change-reviewer.md.
-  3. Run the PR gate once: node scripts/harness/gate.mjs pr
+  3. Preview with node scripts/harness/gate.mjs pr --preview, then run node scripts/harness/gate.mjs pr.
   4. With a baseline commit, run node scripts/harness/check-branch-name.mjs chore/install-cairn
      before creating the install branch. Commit only the harness changes.${
     a.agents.has("codex") ? "\n  5. Codex: open Codex in this folder and run /hooks to trust the project hooks." : ""

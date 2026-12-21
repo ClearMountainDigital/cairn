@@ -11,29 +11,38 @@
  *                              passed for all the commits being pushed (read from stdin).
  *   gate.mjs pre-commit        the pre-commit hook: the preCommit steps on the staged files.
  *
- * A step is { "name", "run", "when"?: [regex], "files"?: regex }. "when" runs the step only when
- * a changed file matches. "{files}" in "run" becomes the changed (or staged) files that match
- * "files"; a step with "{files}" and no matching file is skipped.
+ * Use --preview with pr or release to inspect the local plan without running checks.
+ * See docs/harness/checks.md for step options and evidence requirements.
  */
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { inspectProject, planChecks } from "./check-plan.mjs";
+import { runCheck } from "./run-check.mjs";
 import {
   changedFiles,
+  checkoutFiles,
   currentBranch,
   fetchTargets,
   git,
   gitCommonDir,
+  gitPaths,
   loadConfig,
-  matchesAny,
   repoRoot,
   resolveTargetRef,
   targetFor,
   workspaceStart,
 } from "./lib.mjs";
 
-const [mode = "pr", ...rest] = process.argv.slice(2);
-const flags = new Set(rest);
+const args = process.argv.slice(2);
+const mode = args[0] === "--preview" ? "pr" : args.shift() ?? "pr";
+const flags = new Set(args);
+const preview = flags.has("--preview");
+if (args.some(flag => !(flag === "--catch-up" && mode === "pr") &&
+    !(flag === "--preview" && ["pr", "release"].includes(mode)))) {
+  console.error("Use pr [--preview] [--catch-up], release [--preview], pre-commit or pre-push.");
+  process.exit(2);
+}
 const root = repoRoot();
 process.chdir(root);
 const state = join(gitCommonDir(), "harness");
@@ -44,43 +53,45 @@ const evidenceFile = (head) => join(evidenceDir, `${head}.json`);
 // pre-push hook does not, so a push still runs its own checks.
 const localPassFile = join(state, "gate-pass-local");
 
-const quote = (s) => `'${s.replace(/'/g, `'\\''`)}'`;
-
-/** Decides whether a step runs, and fills in {files}. Returns the command, or null to skip. */
-function prepare(step, files, allFiles) {
-  if (!allFiles && step.when && files && !files.some((f) => matchesAny(f, step.when))) return null;
-  if (!step.run.includes("{files}")) return step.run;
-  const picked = (files ?? []).filter((f) => !step.files || new RegExp(step.files).test(f));
-  if (picked.length === 0) return null;
-  return step.run.replaceAll("{files}", picked.map(quote).join(" "));
-}
-
-/** Runs one step in the shell, prints its time, and returns whether it passed. */
-function run(step, command) {
-  process.stdout.write(`\n▶ ${step.name}\n  ${command}\n`);
-  const started = Date.now();
-  const { status } = spawnSync(command, { shell: true, stdio: "inherit", env: process.env });
-  const seconds = Math.round((Date.now() - started) / 1000);
-  process.stdout.write(`${status === 0 ? "✔" : "✘"} ${step.name} (${seconds}s)\n`);
-  return status === 0;
-}
-
-function runSteps(steps, files, { keepGoing = false, allFiles = false } = {}) {
-  const failed = [];
-  const commands = [];
-  for (const step of steps) {
-    const command = prepare(step, files, allFiles);
-    if (command === null) {
-      process.stdout.write(`\n– ${step.name}: skipped (no matching ${allFiles ? "tracked" : "changed"} files)\n`);
-      continue;
-    }
-    commands.push(command);
-    if (!run(step, command)) {
-      failed.push(step.name);
-      if (!keepGoing) break;
-    }
+async function runSteps(steps, files, { base, keepGoing = false, allFiles = false } = {}) {
+  const hook = mode.startsWith("pre-");
+  let inventory = files;
+  if (mode === "pr") inventory = checkoutFiles();
+  if (mode === "pre-commit" && steps.some(step => step.component)) inventory = trackedFiles();
+  const project = inspectProject(config, inventory, base && gitPaths(["ls-tree", "-rz", "--name-only", base]));
+  const tracked = mode === "pr" && steps.some(step => step.component && step.run.includes("{files}"))
+    ? trackedFiles() : [];
+  const { plan, broad } = planChecks(steps, files, project, { allFiles, tracked });
+  if (!hook) {
+    for (const note of project.notes) console.log(note);
+    if (broad) console.log(`Considering all components — ${broad}. Project filters still apply.`);
   }
-  return { failed, ran: commands.length, commands };
+  for (const { step, command, reason } of plan) {
+    console.log(`${command ? "RUN" : "INAPPLICABLE"} ${step.name} — ${reason}`);
+    if (command && preview) console.log(`  ${command}`);
+  }
+  const selected = plan.filter(entry => entry.command);
+  const commands = selected.map(entry => entry.command);
+  const failed = [];
+  const counts = { passed: 0, failed: 0, unverified: 0, inapplicable: plan.length - selected.length };
+  if (!preview) {
+    for (const { step, command } of selected) {
+      if (failed.length && !keepGoing) {
+        counts.unverified++;
+        console.log(`unverified ${step.name} — stopped after ${failed[0]}.`);
+        continue;
+      }
+      console.log(`\n▶ ${step.name}\n  ${command}`);
+      const started = Date.now();
+      const { status, reason } = await runCheck(step, command);
+      counts[status]++;
+      if (status !== "passed") failed.push(step.name);
+      const seconds = Math.round((Date.now() - started) / 1000);
+      console.log(`${status === "passed" ? "✔" : "✘"} ${status} ${step.name} (${seconds}s) — ${reason}`);
+    }
+    console.log(Object.entries(counts).map(([status, count]) => `${count} ${status}`).join(", "));
+  }
+  return { failed, ran: selected.length, commands };
 }
 
 const clean = () => (git(["status", "--porcelain"]) ?? "x") === "";
@@ -120,18 +131,19 @@ function recordPass(head, evidence) {
 }
 
 const head = git(["rev-parse", "--verify", "--quiet", "HEAD"]);
-if (mode === "pr") invalidatePass(head);
+if (preview) console.log("Preview only. Using local Git refs. No checks will run or passes change.");
+if (mode === "pr" && !preview) invalidatePass(head);
 const config = loadConfig(root);
 
-function gatePr() {
+async function gatePr() {
   const branch = currentBranch();
   const hasOrigin = git(["remote", "get-url", "origin"]) !== null;
-  const fetched = hasOrigin && fetchTargets(config);
+  const fetched = !preview && hasOrigin && fetchTargets(config);
   const target = process.env.GATE_BASE || targetFor(branch, config);
   process.stdout.write(`Branch ${branch || "(detached)"} merges into ${target}.\n`);
   const targetRef = resolveTargetRef(target);
   if (!hasOrigin) process.stdout.write(`No origin remote. Using the local ${target} baseline when available.\n`);
-  else if (!fetched) process.stdout.write(`Could not fetch origin. Using ${targetRef} as available locally.\n`);
+  else if (!preview && !fetched) process.stdout.write(`Could not fetch origin. Using ${targetRef} as available locally.\n`);
   if (!head) process.stdout.write("No commits yet. Checking the files in this checkout without recording a commit pass.\n");
   else if (!git(["rev-parse", "--verify", "--quiet", `${targetRef}^{commit}`])) {
     console.error(`No target branch ${targetRef}. Check defaultBranch in harness.config.json or fetch the intended base.\n`);
@@ -139,7 +151,7 @@ function gatePr() {
   }
 
   if (head && git(["merge-base", "--is-ancestor", targetRef, "HEAD"]) === null) {
-    if (!flags.has("--catch-up")) {
+    if (preview || !flags.has("--catch-up")) {
       console.error(
         `\nThis branch does not hold the newest ${targetRef}. Tests here would not cover what the merge makes.\n` +
           `Merge it and run the gate again:\n  git merge ${targetRef}\nor run the gate with --catch-up.\n`,
@@ -173,19 +185,20 @@ function gatePr() {
     process.exit(rerun.status ?? 1);
   }
 
-  const cleanBeforeChecks = clean();
-  const base = head ? git(["merge-base", targetRef, "HEAD"]) : null;
+  const cleanBeforeChecks = !preview && clean();
+  const base = head ? git(["merge-base", targetRef, "HEAD"], { allowFail: false }) : null;
   const files = changedFiles(base);
   process.stdout.write(`${files.length} ${head ? `changed file(s) since ${targetRef}` : "file(s) in the checkout"}.\n`);
+  const { failed, ran, commands } = await runSteps(config.gate.pr, files, { base });
   if (config.gate.pr.length === 0) {
     console.error("\nharness.config.json has no gate.pr steps. Add the project's checks there.\n");
     process.exit(1);
   }
-  const { failed, ran, commands } = runSteps(config.gate.pr, files);
   if (ran === 0) {
-    console.error("PR gate ran no checks. Review the file filters in harness.config.json. For documentation-only changes, configure a documentation check.");
+    console.error(`PR gate ${preview ? "would run" : "ran"} no checks. Review the file filters in harness.config.json. For documentation-only changes, configure a documentation check.`);
     process.exit(1);
   }
+  if (preview) return;
   if (failed.length) {
     console.error(`\nPR gate FAILED at: ${failed[0]}\n`);
     process.exit(1);
@@ -221,21 +234,22 @@ function gatePr() {
 }
 
 function trackedFiles() {
-  return git(["ls-files", "-z"], { allowFail: false }).split("\0").filter(Boolean);
+  return gitPaths(["ls-files", "-z"]);
 }
 
-function gateRelease() {
+async function gateRelease() {
   const steps = config.gate.release.length ? config.gate.release : config.gate.pr;
   if (steps.length === 0) {
     console.error("Release gate has no configured checks. Add gate.release or gate.pr steps to harness.config.json.");
     process.exit(1);
   }
   const files = trackedFiles();
-  const { failed, ran } = runSteps(steps, files, { keepGoing: true, allFiles: true });
+  const { failed, ran } = await runSteps(steps, files, { keepGoing: true, allFiles: true });
   if (ran === 0) {
-    console.error("Release gate ran no checks. Check the file filters in harness.config.json.");
+    console.error(`Release gate ${preview ? "would run" : "ran"} no checks. Check the file filters in harness.config.json.`);
     process.exit(1);
   }
+  if (preview) return;
   process.stdout.write("\n──── release gate ────\n");
   if (failed.length) {
     for (const name of failed) process.stdout.write(`✘ ${name}\n`);
@@ -245,7 +259,7 @@ function gateRelease() {
   process.stdout.write(`All ${ran} step(s) passed.\n`);
 }
 
-function gatePrePush() {
+async function gatePrePush() {
   let input = "";
   try {
     input = readFileSync(0, "utf8");
@@ -263,27 +277,29 @@ function gatePrePush() {
       return [];
     }
   });
+  // A raw command receipt cannot prove component scope or a stricter test requirement.
   const remaining = config.gate.prePush.filter((step) =>
-    !receipts.length || !receipts.every((commands) => commands.includes(step.run))
+    step.component || step.capability || step.requireTests || !receipts.length ||
+    config.gate.pr.some(pr => pr.run === step.run && (pr.component || pr.capability)) ||
+    !receipts.every((commands) => commands.includes(step.run))
   );
   if (remaining.length < config.gate.prePush.length) {
     process.stdout.write("pre-push: matching PR gate steps are skipped.\n");
   }
   // Push input may cover several refs. File-scoped checks use the tracked checkout, like release checks.
-  const files = remaining.some((step) => step.run.includes("{files}")) ? trackedFiles() : null;
-  const { failed } = runSteps(remaining, files, { allFiles: true });
+  if (!remaining.length) return;
+  const { failed } = await runSteps(remaining, trackedFiles(), { allFiles: true });
   if (failed.length) {
     console.error(`\npre-push: ${failed[0]} failed. Fix it, then push. (Agents never use --no-verify.)\n`);
     process.exit(1);
   }
 }
 
-function gatePreCommit() {
-  const staged = (git(["-c", "core.quotePath=false", "diff", "--cached", "--name-only", "--diff-filter=ACMR"]) ?? "")
-    .split("\n")
-    .filter(Boolean);
+async function gatePreCommit() {
+  if (!config.gate.preCommit.length) return;
+  const staged = gitPaths(["diff", "-z", "--cached", "--name-only", "--diff-filter=ACMR"]);
   if (staged.length === 0) return;
-  const { failed } = runSteps(config.gate.preCommit, staged);
+  const { failed } = await runSteps(config.gate.preCommit, staged);
   if (failed.length) {
     console.error(`\npre-commit: ${failed[0]} failed on the staged files.\n`);
     process.exit(1);
@@ -295,4 +311,9 @@ if (!modes[mode]) {
   console.error(`Unknown mode "${mode}". Use one of: ${Object.keys(modes).join(", ")}.`);
   process.exit(2);
 }
-modes[mode]();
+try {
+  await modes[mode]();
+} catch (error) {
+  console.error(`Could not check ${mode} — ${error.message}`);
+  process.exitCode = 1;
+}

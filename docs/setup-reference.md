@@ -55,6 +55,11 @@ Node scripts such as `check`, `test` and `test:browser`, Python pytest or unitte
 and tests, and Rust Cargo checks. The preview groups commands by stack and flags gaps.
 Review custom commands separately. A custom command may cover multiple languages.
 
+In Git projects, review the paths that suggest web or migration work. Use the
+[check selection guide](../template/docs/harness/checks.md) to confirm or override
+those choices and preview the PR and release gates. Existing commands keep their scope
+unless you configure a component or capability.
+
 Check `harness.config.json` against the project's real commands. Check the runner and runtime
 versions in `.github/workflows/verify.yml`. The GitHub actions use Node.js 24 internally. The workflow's Node and Python inputs choose the versions used by your checks. If a project already has GitHub workflows, reconcile
 their triggers and tool setup before relying on hosted checks. Verify any extra services, browser

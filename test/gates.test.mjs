@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as detection from "../lib/detect.mjs";
@@ -16,15 +16,18 @@ delete env.BRANCH_NAME;
 
 for (const name of ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "NODE_TEST_CONTEXT", "GATE_BASE"]) delete env[name];
 
-function project(t, pkg = {}, files = {}, gate = {}) {
+function project(t, pkg = {}, files = {}, gate = {}, checkSelection) {
   const dir = mkdtempSync(join(tmpdir(), "cairn-gates-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const cwd = join(dir, "app");
   mkdirSync(cwd);
-  const write = (file, text) => writeFileSync(join(cwd, file), text);
+  const write = (file, text) => {
+    mkdirSync(dirname(join(cwd, file)), { recursive: true });
+    writeFileSync(join(cwd, file), text);
+  };
   const git = (...args) => execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: "pipe" }).trim();
   const node = (...args) => spawnSync(process.execPath, args, { cwd, env, encoding: "utf8" });
-  const check = (mode) => node("scripts/harness/gate.mjs", mode);
+  const check = (...args) => node("scripts/harness/gate.mjs", ...args);
   const commit = () => {
     git("add", "-A");
     git("commit", "-qm", "fixture");
@@ -37,13 +40,213 @@ function project(t, pkg = {}, files = {}, gate = {}) {
   assert.equal(result.status, 0, result.stderr);
   const config = JSON.parse(readFileSync(join(cwd, "harness.config.json"), "utf8"));
   Object.assign(config.gate, gate);
-  write("harness.config.json", JSON.stringify(config));
+  if (checkSelection) config.checkSelection = checkSelection;
+  // Use the installer's formatting so an update alone doesn't change the shared configuration.
+  write("harness.config.json", JSON.stringify(config, null, 2) + "\n");
   const base = commit();
   git("clone", "--quiet", "--bare", ".", join(dir, "origin.git"));
   git("remote", "add", "origin", join(dir, "origin.git"));
   git("switch", "-qc", "feat/order-totals");
   return { cwd, node, write, git, commit, base, check, config };
 }
+
+const decisions = result => result.stdout.split("\n").filter(line => /^(RUN|INAPPLICABLE) /.test(line));
+
+test("check selection 1. Preview a capture CLI without running commands or changing a pass", (t) => {
+  const { cwd, write, git, commit, check } = project(t, { devDependencies: { playwright: "1" } }, {}, {
+    pr: [{ name: "capture", run: "echo invoked >> .git/calls" }],
+  });
+  write("cli.js", "const capture = true;");
+  const head = commit();
+  const preview = check("pr", "--preview", "--catch-up");
+  assert.equal(preview.status, 0, preview.stderr);
+  assert.equal(existsSync(join(cwd, ".git/calls")), false);
+  assert.equal(existsSync(join(cwd, ".git/FETCH_HEAD")), false);
+  assert.match(preview.stdout, /web.*no evidence/i);
+  assert.doesNotMatch(preview.stdout, /PASSED|Review .*web/);
+  const run = check("pr");
+  assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(decisions(preview), decisions(run));
+  const read = file => readFileSync(join(cwd, ".git", file), "utf8");
+  const state = () => [read("calls"), read("harness/gate-pass"), read("harness/gate-evidence/" + head + ".json")];
+  const before = state();
+  assert.equal(before[0], "invoked\n");
+  assert.equal(check("pr", "--preview").status, 0);
+  assert.deepEqual(state(), before);
+  assert.equal(git("status", "--porcelain"), "");
+});
+
+test("check selection 2. Keep project policy on update, show evidence and honor opt-outs", (t) => {
+  const { cwd, node, write, config, check } = project(t, {}, {
+    "apps/web/package.json": "{}", "apps/web/src/main.tsx": "", "apps/api/pyproject.toml": "",
+  }, { pr: [
+    { name: "custom", run: "echo existing" },
+    { name: "frontend", component: "apps/web", capability: "web", run: "echo web" },
+    { name: "database", component: "apps/api", capability: "migrations", run: "exit 1" },
+    { name: "backend", component: "apps/api", run: "echo api" },
+  ] }, { components: { "apps/web": { web: true }, "apps/api": { migrations: false } } });
+  write("apps/api/migrations/001.sql", "");
+  for (const args of [["--dry-run"], [], []]) {
+    const update = node(setup, "--yes", "--update", ...args);
+    assert.equal(update.status, 0, update.stderr);
+    assert.match(update.stdout, /apps\/web\/src\/main\.tsx/);
+    assert.match(update.stdout, /apps\/api\/migrations\/001\.sql/);
+    const saved = JSON.parse(readFileSync(join(cwd, "harness.config.json")));
+    assert.deepEqual(saved.gate, config.gate);
+    assert.deepEqual(saved.checkSelection, config.checkSelection);
+  }
+  const preview = check("pr", "--preview");
+  const run = check("pr");
+  assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(decisions(preview), decisions(run));
+  assert.match(run.stdout, /apps\/web.*web.*confirmed.*src\/main\.tsx/);
+  assert.match(run.stdout, /RUN custom/);
+  assert.match(run.stdout, /INAPPLICABLE frontend/);
+  assert.match(run.stdout, /INAPPLICABLE database.*disabled/);
+  assert.match(run.stdout, /RUN backend.*apps\/api\/migrations/);
+  const release = check("release", "--preview");
+  assert.match(release.stdout, /RUN frontend/);
+  assert.match(release.stdout, /INAPPLICABLE database/);
+  assert.deepEqual(decisions(release), decisions(check("release")));
+});
+
+test("check selection 3. Explain new capabilities, shared dependencies, unknown impact and docs", (t) => {
+  const { check, write, cwd } = project(t, {}, {}, { pr: [
+    { name: "docs", run: "echo docs", when: ["^docs/"] },
+    { name: "store", component: "store", run: "echo store" },
+    { name: "api", component: "api", run: "echo api" },
+  ] }, { shared: ["^common/"] });
+  for (const [path, reason] of [
+    ["docs/help.md", /RUN docs.*docs\/help.md/],
+    ["package-lock.json", /shared.*package-lock\.json/i],
+    ["common/schema.ts", /shared.*common\/schema/i],
+    ["mystery/file.bin", /unknown impact.*mystery\/file/i],
+  ]) {
+    write(path, "");
+    const preview = check("pr", "--preview");
+    const run = check("pr");
+    assert.equal(run.status, 0, run.stderr);
+    assert.deepEqual(decisions(preview), decisions(run));
+    assert.match(run.stdout, reason);
+    for (const step of ["store", "api"]) {
+      assert.ok(decisions(run).some(line => line.startsWith((path.startsWith("docs/") ? "INAPPLICABLE " : "RUN ") + step)));
+    }
+    rmSync(join(cwd, path));
+  }
+  write("store/index.html", "");
+  write("api/db/migrations/001.sql", "");
+  const preview = check("pr", "--preview");
+  assert.match(preview.stdout, /Review .*first web.*store\/index\.html/i);
+  assert.match(preview.stdout, /Review .*first migration.*api\/db\/migrations\/001\.sql/i);
+});
+
+test("check selection 4. Count both sides of moves and removed paths with literal file arguments", (t) => {
+  const { git, check, commit, write } = project(t, {}, { "front/index.html": "", "api/old.js": "" }, {
+    pr: ["front", "api"].map(component => ({
+      name: component, component, run: "printf '%s\\n' {files}", files: "\\.(html|js)$",
+    })),
+  });
+  git("mv", "front/index.html", "api/a $&.html");
+  git("rm", "api/old.js");
+  commit();
+  const preview = check("pr", "--preview");
+  const run = check("pr");
+  assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(decisions(preview), decisions(run));
+  assert.match(preview.stdout, /RUN front.*front\/index\.html/);
+  assert.match(preview.stdout, /RUN api.*api\/a \$&\.html/);
+  for (const path of ["front/index.html", "api/a $&.html", "api/old.js"]) {
+    assert.equal(run.stdout.split("\n").filter(line => line === path).length, 1);
+  }
+  write("package-lock.json", "{}");
+  write("api/untracked.js", "");
+  const shared = check("pr");
+  assert.deepEqual(decisions(check("pr", "--preview")), decisions(shared));
+  for (const path of ["front/index.html", "api/a $&.html", "api/old.js", "api/untracked.js"]) {
+    assert.equal(shared.stdout.split("\n").filter(line => line === path).length, 1, path);
+  }
+});
+
+test("check selection 5. Withhold merge evidence when required checks cannot verify behavior", (t) => {
+  const { cwd, check, write, commit } = project(t, {}, {}, { pr: [
+    { name: "lint", run: "echo lint" },
+    { name: "docs", run: "echo docs", when: ["^docs/"] },
+    { name: "suite", requireTests: true, run: "sh .git/suite.sh" },
+    { name: "build", run: "echo compiled" },
+  ] });
+  write("index.js", "");
+  const head = commit();
+  const receipt = join(cwd, ".git/harness/gate-evidence", head + ".json");
+  for (const command of ["missing-cairn-program", "exit 75", "echo CAIRN_TESTS=0", "echo '# tests 0'", "echo nothing", "exit 1"]) {
+    // Change only the external runner's response. Every run checks the same clean commit.
+    write(".git/suite.sh", "echo CAIRN_TESTS=2");
+    assert.equal(check("pr").status, 0);
+    assert.ok(existsSync(receipt));
+    write(".git/suite.sh", command);
+    const failed = check("pr");
+    assert.equal(failed.status, 1, command);
+    assert.match(failed.stdout, /passed.*lint/);
+    assert.match(failed.stdout, /INAPPLICABLE docs/);
+    assert.match(failed.stdout, command === "exit 1" ? /failed.*suite/ : /unverified.*suite/);
+    assert.match(failed.stdout, /unverified.*build/);
+    assert.equal(existsSync(receipt), false);
+  }
+});
+
+test("check selection 6. Reassign files when a nested package disappears", (t) => {
+  const { git, check, write } = project(t, {}, {
+    "api/package.json": "{}", "api/db/package.json": "{}", "api/db/migrations/001.sql": "",
+  }, { pr: [
+    { name: "general", run: "echo lint" },
+    { name: "api", component: "api", when: ["\\.sql$"], run: "echo {files}", files: "\\.sql$" },
+  ] });
+  git("rm", "api/db/package.json");
+  write("api/db/migrations/001.sql", "select 1;");
+  const preview = check("pr", "--preview");
+  assert.match(preview.stdout, /RUN api.*api\/db\/migrations\/001.sql/);
+  assert.deepEqual(decisions(preview), decisions(check("pr")));
+});
+
+test("check selection 7. Refuse an outdated preview without merging, even with catch-up", (t) => {
+  const { git, check, write, commit } = project(t, {}, {}, { pr: [{ name: "one", run: "echo executed" }] });
+  write("feature.js", "");
+  const before = commit();
+  git("switch", "-q", "main");
+  write("addition.js", "");
+  commit();
+  git("push", "-q", "origin", "main");
+  git("switch", "-q", "feat/order-totals");
+  const result = check("pr", "--catch-up", "--preview");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /newest origin\/main/);
+  assert.equal(git("rev-parse", "HEAD"), before);
+});
+
+test("check selection 8. Limit a component's pre-commit file arguments to staged paths", (t) => {
+  const { cwd, git, check, write } = project(t, {}, { "app/untouched.js": "", "app/change.js": "" }, {
+    preCommit: [{ name: "lint", component: "app", run: "printf '%s\\n' {files} > .git/lint-files", files: "\\.js$" }],
+  });
+  write("app/change.js", "const changed = true;");
+  write("other/staged.js", "");
+  write("package-lock.json", "{}");
+  git("add", "package-lock.json", "app/change.js", "other/staged.js");
+  const result = check("pre-commit");
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(readFileSync(join(cwd, ".git/lint-files"), "utf8"), "app/change.js\n");
+});
+
+test("check selection 9. A passing shell command cannot skip a stricter test requirement on push", (t) => {
+  const command = { name: "project", run: "echo plain" };
+  const { cwd, write, commit, check } = project(t, {}, {}, {
+    pr: [command], prePush: [{ ...command, requireTests: true }],
+  });
+  write("main.js", "");
+  commit();
+  assert.equal(check("pr").status, 0);
+  const push = spawnSync("git", ["push", "-q", "origin", "HEAD"], { cwd, env, encoding: "utf8" });
+  assert.notEqual(push.status, 0);
+  assert.match(push.stdout + push.stderr, /unverified project/);
+});
 
 test("a filtered PR runs no checks and earns no pass, even with a live local origin", (t) => {
   const { cwd, write, git, commit, check } = project(t, { devDependencies: { vitest: "1" } }, {}, {

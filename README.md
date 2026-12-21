@@ -66,9 +66,11 @@ and default branch. It detects Node.js, Python, Go and Rust projects and suggest
 
 ```bash
 cd my-project
+node scripts/harness/gate.mjs pr --preview
 node scripts/harness/gate.mjs pr
 ```
 
+The [preview](template/docs/harness/checks.md) explains which checks apply before you run them.
 Follow the [setup checklist](docs/setup-reference.md#after-setup) to commit the installation
 and verify it on a clean GitHub runner. If you kept your existing hooks,
 review how to integrate Cairn before relying on those checks.
