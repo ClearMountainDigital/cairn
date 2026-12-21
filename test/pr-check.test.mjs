@@ -26,11 +26,58 @@ function body(sha = head, options = {}) {
     .replace("### Checked by machine", "### Checked by machine\n- Ran tests.")
     .replace("### Checked by the agent", "### Checked by the agent\n- Read output.")
     .replace("- **Risk:**", "- **Risk:** Low, rounding.")
+    .replace("- **Issues:**", "- **Issues:** " + (options.issues ?? "Fixes #12"))
     .replace(/^(- \*\*[^\n]+:\*\*)$/gm, "$1 Covered in review.")
     .replace("**Gate:**", "**Gate:** passed on " + sha + ".")
     .replace("**Review:**", "**Review:** " + (options.review ?? "clean on " + sha) + ".")
     .replace("</details>", (options.block ?? "") + "\n</details>");
 }
+
+test("keeping the template's checklist instructions does not add a closing reference", () => {
+  const template = readFileSync("template/.github/PULL_REQUEST_TEMPLATE.md", "utf8");
+  const instructions = template.split("## Checklist")[1].split("- **Requirements and proof:**")[0];
+  const completed = body().replace("## Checklist", "## Checklist" + instructions);
+  assert.deepEqual(checkBody(completed, { owner }).problems, []);
+});
+
+test("PR issue links distinguish finished work, partial work and a reason for no issue", () => {
+  for (const [issues, fixes, partOf, reason] of [
+    ["Fixes #12", [12], [], null],
+    ["Part of #6", [], [6], null],
+    ["Fixes #12, Part of #6, Fixes #14", [12, 14], [6], null],
+    ["None (Small wording change, requested in review)", [], [], "Small wording change, requested in review"],
+  ]) {
+    for (const mode of ["open", "merge"]) {
+      const { problems, info } = checkBody(body(head, { issues }).replaceAll("\n", "\r\n"), { owner, mode });
+      assert.deepEqual(problems, [], issues);
+      assert.deepEqual(info.issues, { fixes, partOf, reason });
+    }
+  }
+});
+
+test("PR issue links require one explicit relationship per issue or a standalone explanation", () => {
+  for (const issues of [
+    "TBD", "None", "None ()", "None (   )", "None (why)", "None (TBD)", "None (<reason>)", "None (Fixes #12)",
+    "None (https://example.com)", "None (no issue), Part of #12", "Fixes #1, None (typo)", "#1", "Closes #1",
+    "Fixes #0", "Fixes #-1", "Fixes #001", "Fixes #9007199254740993", "Fixes #1, #2",
+    "Fixes #1, Fixes #1", "Part of #1, Fixes #1", "Part of #12,", "Fixes #1 and #2",
+    "Fixes #1\n  Part of #2", "Part of #2\n- **Issues:** Part of #3", "Fixes #12\n  - **Issues:** Part of #12",
+    "Fixes #1 <!-- Fixes #2 -->", "Fixes #1 `Part of #2`",
+  ]) {
+    for (const mode of ["open", "merge"]) {
+      assert.match(checkBody(body(head, { issues }), { owner, mode }).problems.join(), /Issues/, issues);
+    }
+  }
+});
+
+test("an extra Issues line cannot hide closing words outside the checklist", () => {
+  const duplicate = body(head, { issues: "Part of #12" }).replace("## Key Changes", "## Key Changes\n- **Issues:** Part of #42");
+  assert.match(checkBody(duplicate, { owner }).problems.join(), /Issues/);
+  for (const link of ["fixes #1", "closes org/repo#1", "resolved https://github.com/org/repo/issues/1"]) {
+    const text = body().replace("Round after summing.", "This " + link);
+    assert.match(checkBody(text, { owner }).problems.join(), /would close that issue/, link);
+  }
+});
 
 test("a changed test needs a code, exact path and explanation within Technical details", () => {
   const path = "tests/total.test.js";
@@ -136,6 +183,7 @@ test("the documented merge command checks gate evidence and changed and deleted 
   gate();
   const result = check();
   assert.equal(result.status, 0, result.stderr);
+  assert.match(check({ body: pr.body.replace("Fixes #12", "Part of #12, Fixes #12") }).stderr, /Issues/);
   for (const name of ["left", "right"]) {
     assert.match(check({ body: pr.body.replace(name + ".test.mjs", "unrelated.test.mjs") }).stderr, new RegExp(name + ".test.mjs"));
   }
@@ -230,6 +278,7 @@ test("the GitHub format job checks target policy, test declarations and the curr
   };
   const valid = check(pr.body);
   assert.equal(valid.status, 0, valid.stderr);
+  assert.match(check(pr.body.replace("Fixes #12", "None")).stderr, /Issues/);
   assert.match(check(pr.body.replace("Needs Alex", "Needs Chris")).stderr, /Needs Alex/);
   assert.match(check(pr.body.replace("right.test.mjs", "other.test.mjs")).stderr, /right.test.mjs/);
   assert.match(check(pr.body.replace("passed on " + pr.headRefOid, "passed on " + base)).stderr, /Gate/);

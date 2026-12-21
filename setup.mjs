@@ -14,7 +14,7 @@
  *   --python-version <v>   Python version for GitHub Actions (default: 3.12)
  *   --ci-runner <label>     GitHub Actions runner (default: ubuntu-24.04)
  *   --update                rewrite the harness's own files from this version; keep the project's
- *   --force                 overwrite every file, the project's own included
+ *   --force                 overwrite project files except a customized issue menu
  *   --version               print the installer version and source fingerprint
  *   --dry-run               preview file and Git changes, write nothing
  *   --no-package-scripts    do not add npm scripts to package.json

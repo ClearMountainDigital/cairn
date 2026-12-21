@@ -1,0 +1,25 @@
+name: Bug report
+description: Report something that went wrong and how it affected your task.
+body:
+  - type: textarea
+    id: symptom
+    attributes:
+      label: What went wrong?
+      description: What did you expect, and what actually happened?
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: Who is affected?
+      description: Which task is blocked or incorrect? Is there a workaround?
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How can we see it?
+      description: List steps or describe the pattern if it happens intermittently. Remove personal data and secrets from any evidence.
+  - type: textarea
+    id: context
+    attributes:
+      label: Where did you see it?
+      description: Give the version or commit, environment and device if relevant. Unknown is fine.

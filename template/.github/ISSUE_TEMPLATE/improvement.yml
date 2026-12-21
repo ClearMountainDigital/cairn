@@ -1,0 +1,22 @@
+name: Improvement
+description: Describe an obstacle and what a better outcome would look like.
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: What are you trying to do?
+      description: Who is doing the task and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What would success look like?
+      description: Give one concrete example of the result you want.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: What else should we know?
+      description: Optional constraints, workarounds, examples or ideas.

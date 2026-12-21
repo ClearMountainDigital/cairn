@@ -6,6 +6,7 @@ Cairn ({{HARNESS_VERSION}}). The settings are in `harness.config.json`.
 
 | Page | Covers |
 | --- | --- |
+| [issues.md](issues.md) | Intake, parent issues, blockers, readiness and proof |
 | [branch-naming.md](branch-naming.md) | Branch and worktree names |
 | [releases.md](releases.md) | The flow, the two gates, CI, who merges, the review loop, hotfixes |
 | [pull-requests.md](pull-requests.md) | The pull request format and its check |

@@ -11,6 +11,20 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const read = (dir, path) => readFileSync(join(dir, path), "utf8");
 const config = (dir) => JSON.parse(read(dir, "harness.config.json"));
 
+test("Cairn offers issue intake without requiring a board or reporter-selected priority", () => {
+  const paths = Object.keys(config(root).installation.files);
+  for (const type of ["bug", "improvement", "engineering", "parent"]) {
+    const path = `.github/ISSUE_TEMPLATE/${type}.yml`;
+    assert.ok(paths.includes(path), `Missing installed form: ${path}`);
+    const form = read(root, path);
+    assert.match(form, /^name: .+/m);
+    assert.match(form, /^description: .+/m);
+    assert.match(form, /required: true/);
+    assert.doesNotMatch(form, /^(projects|labels|assignees):|label: .*priority/im);
+  }
+  assert.ok(paths.includes("docs/harness/issues.md"));
+});
+
 test("Cairn runs the same checks it installs for a fresh trunk project", t => {
   assert.ok(existsSync(join(root, "harness.config.json")), "Cairn needs its own installation");
   const installed = config(root);

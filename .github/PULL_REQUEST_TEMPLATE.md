@@ -63,7 +63,8 @@ Only Chris ticks boxes on GitHub. -->
 ## Checklist
 
 <!-- Give a short answer on every line. Explain "None" where inapplicable.
-     Issues takes "Fixes #<n>", "Part of #<n>" or "None (why)". -->
+     Issues takes one line, e.g. "Fixes #<n>, Part of #<m>" or "None (editorial correction without a ticket)".
+     List each issue once. Map acceptance criteria to evidence in Requirements and proof. -->
 - **Requirements and proof:**
 - **Security and privacy:**
 - **Works with what users run:**

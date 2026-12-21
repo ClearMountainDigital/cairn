@@ -65,6 +65,29 @@ export function riskLevel(answer) {
   return null;
 }
 
+/** Parse a complete Issues answer. Never return a partial set of issue numbers. */
+export function parseIssues(answer) {
+  if (typeof answer !== "string" || /[\r\n]/.test(answer)) return null;
+  const reason = /^None \(([^()]+)\)$/.exec(answer)?.[1].trim();
+  if (reason) {
+    const placeholder = /^(?:why|reason|tbd|todo|none|n\/a|<[^>]+>)$/i;
+    if (!/\p{L}/u.test(reason) || placeholder.test(reason) || /#\d+|\/issues\/\d+|https?:\/\//i.test(reason)) return null;
+    return { fixes: [], partOf: [], reason };
+  }
+  const issues = { fixes: [], partOf: [], reason: null };
+  const seen = new Set();
+  for (const item of answer.split(",")) {
+    const match = /^(Fixes|Part of) #([1-9]\d*)$/.exec(item.trim());
+    if (!match) return null;
+    const number = Number(match[2]);
+    if (!Number.isSafeInteger(number) || seen.has(number)) return null;
+    seen.add(number);
+    if (match[1] === "Fixes") issues.fixes.push(number);
+    else issues.partOf.push(number);
+  }
+  return issues;
+}
+
 /**
  * Checks a body. mode: "open" (no ticked box allowed) or "merge" (every box must be ticked).
  * Returns { problems, info }.
@@ -181,9 +204,18 @@ export function checkBody(body, { owner, mode = "open", changedTests = [] }) {
   if (gate.length !== 1 || (!info.gate && !reportedFailure(gate[0]))) add("Technical details needs one **Gate:** passed on <full SHA> line.");
   if (review.length !== 1 || (!info.review && !reportedFailure(review[0]))) add("Technical details needs one **Review:** clean on <full SHA> or carried from <full SHA> line.");
 
-  // A closing word before an issue number closes it on GitHub; only the Issues line may do that.
-  const withoutIssues = body.replace(/^- \*\*Issues:\*\*.*$/m, "");
-  const closing = /\b(close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+#\d+/i.exec(withoutIssues);
+  // Exempt exactly the Issues row we read in Checklist. A second row or hidden
+  // text on that line would make the visible answer ambiguous.
+  const issueRow = /^[ \t]*- \*\*Issues:\*\*[ \t]*(.*)$/gm;
+  const rows = [...body.matchAll(issueRow)];
+  const continued = /^- \*\*Issues:\*\*.*\n\s*(?!- \*\*)\S/m.test(get("Checklist"));
+  info.issues = rows.length === 1 && rows[0][1].trim() === answers.Issues && !continued
+    ? parseIssues(answers.Issues) : null;
+  if (!info.issues) {
+    add('Checklist: use one Issues line. List each issue once, e.g. "Fixes #12, Part of #34", or explain the omission, e.g. "None (editorial correction without a ticket)".');
+  }
+  const withoutIssues = body.replace(issueRow, "");
+  const closing = /\b(close[sd]?|fix(?:e[sd])?|resolve[sd]?)(?:[ \t]*:)?\s+(?:(?:[\w.-]+\/[\w.-]+)?#|https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/)\d+/i.exec(withoutIssues);
   if (closing) add(`"${closing[0]}" outside the Issues line would close that issue. Write "follow-up #<n>" or move it to Issues.`);
 
   // A filename in the summary or Tests line is not an explanation of a change.

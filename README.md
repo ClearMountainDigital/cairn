@@ -98,6 +98,10 @@ and [how to capture screenshots and video](template/docs/harness/pr-media.md).
 
 ## From a task to a merge
 
+Use the [issue guide](docs/harness/issues.md) to turn a report into a task with clear scope,
+acceptance criteria and proof. Setup offers [four GitHub forms](template/.github/ISSUE_TEMPLATE/)
+when a project has no issue templates. Existing issue menus stay in place. No board is required.
+
 | Stage | What happens |
 | --- | --- |
 | **Start** | The agent selects the target branch and names its work after the change, such as `fix/checkout-button`. |
