@@ -8,6 +8,7 @@ Cairn ({{HARNESS_VERSION}}). The settings are in `harness.config.json`.
 | --- | --- |
 | [issues.md](issues.md) | Intake, parent issues, blockers, readiness and proof |
 | [branch-naming.md](branch-naming.md) | Branch and worktree names |
+| [checks.md](checks.md) | Preview checks, select components and verify that tests ran |
 | [releases.md](releases.md) | The flow, the two gates, CI, who merges, the review loop, hotfixes |
 | [pull-requests.md](pull-requests.md) | The pull request format and its check |
 | [change-reviewer.md](change-reviewer.md) | Review steps and project invariants |

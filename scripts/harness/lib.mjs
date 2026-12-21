@@ -164,13 +164,26 @@ export function workspaceAdvice(cwd, config) {
   return notes.join("\n");
 }
 
+// Keep whitespace and embedded newlines. A failed inventory must never look like an empty diff.
+export function gitPaths(args, cwd = process.cwd()) {
+  return execFileSync("git", ["--no-optional-locks", ...args], {
+    cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024, timeout: 60_000,
+  }).split("\0").filter(Boolean);
+}
+
+export function checkoutFiles(cwd = process.cwd()) {
+  const deleted = new Set(gitPaths(["ls-files", "-z", "--deleted"], cwd));
+  return gitPaths(["ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd)
+    .filter(file => !deleted.has(file));
+}
+
 /** Every file changed since base, committed or not. A rename counts as both paths. */
 export function changedFiles(base, cwd = process.cwd()) {
   const tracked = base
-    ? git(["-c", "core.quotePath=false", "diff", "--name-only", "--no-renames", base, "--"], { cwd })
-    : git(["-c", "core.quotePath=false", "ls-files", "--cached"], { cwd });
-  const untracked = git(["-c", "core.quotePath=false", "ls-files", "--others", "--exclude-standard"], { cwd }) ?? "";
-  return [...new Set(`${tracked ?? ""}\n${untracked}`.split("\n").filter(Boolean))];
+    ? gitPaths(["diff", "-z", "--name-only", "--no-renames", base, "--"], cwd)
+    : gitPaths(["ls-files", "-z", "--cached"], cwd);
+  const untracked = gitPaths(["ls-files", "-z", "--others", "--exclude-standard"], cwd);
+  return [...new Set([...tracked, ...untracked])];
 }
 
 /** Says whether a path is one of the rules files (an entry ending in / is a folder). */

@@ -2,12 +2,13 @@
 
 This folder describes how work moves through Cairn: how branches are named, what is checked
 before a pull request, who merges, and how agents are kept to the rules. It is installed by
-Cairn (v3.1.0). The settings are in `harness.config.json`.
+Cairn (v3.2.0). The settings are in `harness.config.json`.
 
 | Page | Covers |
 | --- | --- |
 | [issues.md](issues.md) | Intake, parent issues, blockers, readiness and proof |
 | [branch-naming.md](branch-naming.md) | Branch and worktree names |
+| [checks.md](checks.md) | Preview checks, select components and verify that tests ran |
 | [releases.md](releases.md) | The flow, the two gates, CI, who merges, the review loop, hotfixes |
 | [pull-requests.md](pull-requests.md) | The pull request format and its check |
 | [change-reviewer.md](change-reviewer.md) | Review steps and project invariants |

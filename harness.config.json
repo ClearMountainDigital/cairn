@@ -99,8 +99,8 @@
   ],
   "ownerMergesHeads": [],
   "blockSnapshotUpdates": true,
-  "harnessVersion": "3.1.0",
-  "harnessRevision": "sha256:396d5d183ee7bd28bfece7c5977efbb84356bb3b42c47a442cd3795977e142a2",
+  "harnessVersion": "3.2.0",
+  "harnessRevision": "sha256:adb1d857f820f13bf3d41c6277f2d9ee044f4f271bef9e7637c8f5a9e4d91270",
   "installation": {
     "agents": [
       "claude",
@@ -116,24 +116,24 @@
       ".githooks/pre-commit": "30c35a1dd7606498abdbf39a22231a4c3169e9e80ec6d6e9811c883186bda24a",
       ".githooks/pre-push": "a737ad13e9ecd516487bf88f21c64184325db94ecfd358ea3261d1ba82b1fdf5",
       ".github/PULL_REQUEST_TEMPLATE.md": "fde8dc390f7ed21203aa2b3e3de30c5eeee462e79cab3ed990ab3591ccd62776",
-      "docs/harness/README.md": "24f78a347fc1c37a43446ca389bc07fc3082b97d7c960f3140c617365c0940bb",
+      "docs/harness/README.md": "8f0838cc9264efa771932beacfec8c251e4844021bfe6fd3d27ddb5133a2b9e5",
       "docs/harness/branch-naming.md": "05b78588051b3e8ea227f536536da858855f484b41d4177fb6d42d31adc9152d",
       "docs/harness/hooks.md": "473d0c3dda8a24f138677ac7315dc9860f71c1ba26a2039fe01ca432463b3033",
       "docs/harness/pr-media.md": "128d1b1925ed818ff085e96dcaf59e20bce9214327d921d63f9f1b11c2ec2a30",
       "docs/harness/pull-requests.md": "47691c6c4a767e5bca260fe9f8eeec20c33ec372d3f94afa7fdeb069a2e56c84",
-      "docs/harness/releases.md": "13d49cc207c50f0d90481b3e2c8257b200a9afa179868b47408c5c4be33eab0e",
+      "docs/harness/releases.md": "8071f2bd61f917911f279e80265d76240a9c414615b5d1eac5135fa9e1fe9316",
       "docs/harness/testing.md": "a9bb281fff67f334f74a87007e0984c579b58507c84ae1a0fbc5b88541b8a5bf",
       "docs/harness/writing.md": "29af95fc8457e4eaceb8792cf4b9645fa466739a4928e33c44731b49916e9c24",
       "scripts/harness/capture.mjs": "f2ab377a0dd83b02c51ce2be41b4586d9f7aa9232a3cdabed0851aa355c32518",
       "scripts/harness/check-branch-name.mjs": "4888821e53347db60a4a8b759259d908c9fbf56daa3927066a09bafa3349a0df",
-      "scripts/harness/gate.mjs": "c78460827f55d72b1df3432afb9bd48aefc77ab35090fa13f19674885130d25e",
+      "scripts/harness/gate.mjs": "13361d2a56e35baffeac16646c026810a89b7332717c349bc4613eb0e1e11b2d",
       "scripts/harness/git-hooks.mjs": "a9f56969b39d5c12ed234ab73ddd3dae58ea88cbf77bb77919727e1004ff39b3",
       "scripts/harness/handoff.mjs": "2fc10764dcfc3e0065c921ac2a4cf892c3cb58f09fe92204bebe7a4f45b06904",
       "scripts/harness/hooks/guard-bash.mjs": "c8b91d14b2060379d3107d96cbcd0845242abe35b297b735fca30b989be5482d",
       "scripts/harness/hooks/post-edit.mjs": "f12cd7d8625a423afdd2727d6a527ae9c07c42005e0623d7424436bb28e522a6",
       "scripts/harness/hooks/session-start.mjs": "4fab328726ca3889be074fc545e17effb38cf53a49720d194002ff18b2263d3d",
       "scripts/harness/hooks/stop-reminder.mjs": "b18a5f72fd4f06c6fb0dc8bcee56b9dddcb715d4db233d4c823565bb25b89de0",
-      "scripts/harness/lib.mjs": "673ad97e4dc6ec28793ca5557460d35f55dccd1eadec23df5432aecefe836b1c",
+      "scripts/harness/lib.mjs": "7db7599931b8be5167f8cbe66741b190365f65d58af486b18167f08c605d6401",
       "scripts/harness/next-release.mjs": "f2ba5ad5c9ec2c46177847658a6f68eb185af4c37990683b3689176f4475f7f9",
       "scripts/harness/pr-check.mjs": "9954995b81942c11f56772ef336e272237937fc745b9ac794a82031fe747ed02",
       "scripts/harness/pr-evidence.mjs": "87727b761e265900186a1cc6bcf70f357833f1d156cc95e6577ef30fae9b6999",
@@ -147,7 +147,11 @@
       ".github/ISSUE_TEMPLATE/engineering.yml": "28aa71c043a660613accb5c079d508b5d2781acd389a705d07a2669b9fc0d929",
       ".github/ISSUE_TEMPLATE/improvement.yml": "eb6ce945fc523deccaceddc0d0113ca417ff9d3bc153d120fb8f87a9ccde0234",
       ".github/ISSUE_TEMPLATE/parent.yml": "b7163098b163ea319164d0ccbf4db3a738a7cfffb00651f88be798afba36764f",
-      "docs/harness/issues.md": "23fffe5ce3c6ded42b9b849f5ad1fedacf465ca25627f6bb28150cb99ddb4b60"
+      "docs/harness/issues.md": "23fffe5ce3c6ded42b9b849f5ad1fedacf465ca25627f6bb28150cb99ddb4b60",
+      "docs/harness/checks.md": "d6b291b23bb07a5ba68fc0ecc9116936613ddc3451341845c8ffb3245f4c5814",
+      "scripts/harness/check-plan.mjs": "eef8f6862b1269d2e0d38e8cf408eb64e7ad3cf9943b7a68451c08e619ce3d86",
+      "scripts/harness/components.mjs": "11be22f779cb0ce4e97d6c2b13487934266856b188eb4a5be667b3a95f419dd2",
+      "scripts/harness/run-check.mjs": "ee5e180d7ec305f6b8413596904dbccc771e0372a9997fbf849ce020cb21f2a7"
     }
   }
 }
