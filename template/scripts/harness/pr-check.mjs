@@ -31,12 +31,27 @@ const NEVER_NONE = new Set(["Requirements and proof", "Undo"]);
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Removes comments, fenced code and inline code, so samples are not read as the body. */
-export function visibleText(body, inline = "") {
-  return body
-    .replace(/\r\n?/g, "\n")
+export function visibleText(body, inline = "", problems = []) {
+  const lines = body.replace(/\r\n?/g, "\n").replace(/<!--[\s\S]*?-->/g, "").split("\n");
+  let fence = "";
+  const visible = [];
+  for (const line of lines) {
+    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fence) {
+      if (marker && marker[1].startsWith(fence) && !marker[2].trim()) fence = "";
+      continue;
+    }
+    // A backtick in the opening line's description makes it an inline
+    // span, not the start of a fenced example that can hide later checks.
+    if (marker && !(marker[1][0] === "`" && marker[2].includes("`"))) {
+      fence = marker[1];
+      continue;
+    }
+    visible.push(line);
+  }
+  if (fence) problems.push("Close the code fence before the end of the pull request.");
+  return visible.join("\n")
     .replace(/`([a-f0-9]{7,40})`/g, "$1")
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/^ {0,3}(```+|~~~+)[^\n]*\n[\s\S]*?(?:^ {0,3}\1[`~]*[ \t]*$|(?![\s\S]))/gm, "")
     .replace(/`[^`\n]*`/g, inline);
 }
 
@@ -128,7 +143,7 @@ export function checkBody(body, { owner, mode = "open", changedTests = [], chang
   const add = (p) => problems.push(p);
   if (body.trimStart().split(/\r?\n/, 1)[0].trimEnd() !== FORMAT_LINE) add(`The body must start with the line ${FORMAT_LINE}.`);
 
-  const text = visibleText(body);
+  const text = visibleText(body, "", problems);
   const all = sections(text);
   const needsTitle = `Needs ${owner}`;
   const lookTitle = `For ${owner} to look at`;

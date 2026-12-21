@@ -107,7 +107,7 @@
   "ownerMergesHeads": [],
   "blockSnapshotUpdates": true,
   "harnessVersion": "3.3.2",
-  "harnessRevision": "sha256:e10e8c4109a5e6b2bf6afd90eba81ecc5b0c4fdad56ae90aa2e1d776c0edf676",
+  "harnessRevision": "sha256:725e40cb85af10d838725d66fc589f8f9c6026fc5dc46733ebbb265f62653ad7",
   "installation": {
     "agents": [
       "claude",
@@ -142,7 +142,7 @@
       "scripts/harness/hooks/stop-reminder.mjs": "b18a5f72fd4f06c6fb0dc8bcee56b9dddcb715d4db233d4c823565bb25b89de0",
       "scripts/harness/lib.mjs": "7db7599931b8be5167f8cbe66741b190365f65d58af486b18167f08c605d6401",
       "scripts/harness/next-release.mjs": "f2ba5ad5c9ec2c46177847658a6f68eb185af4c37990683b3689176f4475f7f9",
-      "scripts/harness/pr-check.mjs": "a40817b2d6536f2a74ad6ba1f697f35ec43f848213832715d4249a977200bf2f",
+      "scripts/harness/pr-check.mjs": "98cf2547170756f47a952ca9a620f2ae8092c8b3ecbff8dfe727ed206176c972",
       "scripts/harness/pr-evidence.mjs": "3e58133d461dd1688f29779e3ac32b84ce39975b6d8b3dd04ef3b04fa7519567",
       "scripts/harness/prove-red.mjs": "c757519b8641277051fa55e717c134773a1a25b0b10ce34b918a45d751167056",
       "scripts/harness/review-still-valid.mjs": "d13ab81553e57e86fb5ca7e99a58b02faf8a50ac35202fe8135b7fa737285ecf",

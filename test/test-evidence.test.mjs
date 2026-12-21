@@ -146,3 +146,21 @@ test("3. Neither new code can justify a deleted file or replace a missing declar
     refused(check(block, head), /cart\.test\.mjs.*(delet|remov)/i);
   }
 });
+
+test("4. Inline text cannot hide a regression and fenced examples cannot supply evidence", t => {
+  const { check, commit } = project(t, "MAINTENANCE");
+  const head = commit();
+  const declared = maintenance.replace("MAINTENANCE", "COUNTER-STANDARD");
+  const regression = "TEST-CHANGE: REGRESSION\n  cart.test.mjs\n  Delivery is missing.";
+  const withNote = note => check(declared + "\n\n" + note + "\n" + regression, head);
+  // 1. A same-line code span ends before the visible regression.
+  refused(withNote("```title```"), /REGRESSION must be resolved/);
+  // 2. Closing a real example restores validation on the very next line.
+  for (const marker of ["```", "~~~"]) {
+    const example = "  " + marker + "text\n" + regression + "\n  " + marker + marker[0];
+    accepted(check(declared + "\n\n" + example, head), "fenced example");
+    refused(withNote(example), /REGRESSION must be resolved/);
+    refused(check(example.replace(regression, declared), head), /cart\.test\.mjs/);
+    refused(withNote(marker + "text"), /fence/i);
+  }
+});
