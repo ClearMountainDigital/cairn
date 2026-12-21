@@ -293,3 +293,17 @@ test("tracker 7. Hidden links and incomplete release evidence cannot establish d
   assert.match(p.run(p.cmd, "apply", plan.preview).stderr, /options/);
   assert.deepEqual(p.board().writes, []);
 });
+
+test("tracker 8. An indented or unfinished fenced example cannot supply a board decision", t => {
+  const example = "## Checklist\n- **Issues:** Fixes #42\n## Technical details\n";
+  const p = project(t, [issue(42, ["approved"])], [
+    { ...pull(1, ""), body: "<!-- harness-pr: 2 -->\n   ```md\n" + example + "   ```\n" },
+    { ...pull(2, ""), body: "<!-- harness-pr: 2 -->\n ~~~\n" + example },
+    { ...pull(3, ""), body: "<!-- harness-pr: 2 -->\n````\n```\n" + example + "````\n" },
+  ]);
+  p.configure();
+  const result = p.track();
+  assert.deepEqual(result.items[0].review, [], "An example created a false review request");
+  assert.equal(result.items[0].proposed, "Cleared");
+  assert.deepEqual(p.board().writes, []);
+});

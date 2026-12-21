@@ -1,10 +1,21 @@
 /** Removes comments, fenced code and inline code, so samples are not read as the body. */
 export function visibleText(body, inline = "") {
-  return body
-    .replace(/\r\n?/g, "\n")
+  // A fence can be indented up to three spaces. A shorter marker in a
+  // nested example cannot end it, and an unfinished example runs to EOF.
+  let fence = "";
+  return body.replace(/\r\n?/g, "\n")
     .replace(/`([a-f0-9]{7,40})`/g, "$1")
     .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/^(```|~~~)[\s\S]*?^\1[^\n]*$/gm, "")
+    .split("\n").filter(line => {
+      const match = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+      if (fence) {
+        if (match && match[1].startsWith(fence) && !match[2].trim()) fence = "";
+        return false;
+      }
+      if (!match || (match[1][0] === "`" && match[2].includes("`"))) return true;
+      fence = match[1];
+      return false;
+    }).join("\n")
     .replace(/`[^`\n]*`/g, inline);
 }
 

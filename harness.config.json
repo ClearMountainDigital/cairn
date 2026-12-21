@@ -107,7 +107,7 @@
   "ownerMergesHeads": [],
   "blockSnapshotUpdates": true,
   "harnessVersion": "3.4.0",
-  "harnessRevision": "sha256:93c138bd0d1a9ea0c5c83fc811aab797184a07256150f1bcb13429baedf6ffe7",
+  "harnessRevision": "sha256:a369f372c005890a20a1fd186a1501d4a487ce68665f8041f10043e75d3eb4d8",
   "installation": {
     "agents": [
       "claude",
@@ -162,7 +162,7 @@
       "scripts/harness/post-merge-state.mjs": "965329499a63b17ac865eaef881cc6260e0712e0459760f7946b274fab1df9b3",
       "scripts/harness/post-merge.mjs": "3074153adbe2b9402a1b065680cd938b94143a86975e1435dc14073ceb5e5a8f",
       "docs/harness/tracker.md": "45fbd25f06cfffe19ff753b9b3f2b6501bdcbad7aadb70c7b9333ace2bda0dd9",
-      "scripts/harness/pr-body.mjs": "ed6f819750d2323311d84f99cb450e7a65ef0facf0e4f3de4cec376892c12778",
+      "scripts/harness/pr-body.mjs": "bac4f35d95fca170b078a429a6f0baff60e323db7b3dd8eec89b1b666794a9dc",
       "scripts/harness/tracker-github.mjs": "940ca9fa802c19ee2283f9164631218108f3e8dc46bd98e59a1fb5f03686654e",
       "scripts/harness/tracker.mjs": "2ac314bb44bfdec23265a6b6bda5e830cdc3db62c79de325066ddf9b758b4972"
     }
