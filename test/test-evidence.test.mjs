@@ -164,3 +164,25 @@ test("4. Inline text cannot hide a regression and fenced examples cannot supply 
     refused(withNote(marker + "text"), /fence/i);
   }
 });
+
+test("5. Treat HTML comments in code samples literally and still check the text after them", t => {
+  const { check, commit } = project(t, "MAINTENANCE");
+  const head = commit();
+  const declared = "TEST-CHANGE: COUNTER-STANDARD\n  cart.test.mjs\n  The new rule requires exact cents.";
+  const regression = "TEST-CHANGE: REGRESSION\n  cart.test.mjs\n  Delivery is missing.";
+  // 1. A closing marker followed by a comment is part of the sample.
+  for (const marker of ["```", "~~~"]) {
+    for (const indent of ["  ", ""]) {
+      const literal = indent + marker + "<!-- example -->";
+      const sample = [marker + "md", literal, declared, literal, marker].join("\n");
+      refused(check(sample, head), /cart\.test\.mjs.*TEST-CHANGE/);
+      accepted(check(sample + "\n" + declared, head), "visible declaration");
+    }
+  }
+  // 2. Neither a literal comment opener nor a fence inside a comment hides the next line.
+  for (const note of ["`<!--`", "```md\n<!--\n```", "<!--\n```md\n-->"]) {
+    accepted(check(declared + "\n" + note, head), "literal example");
+    refused(check(declared + "\n" + note + "\n" + regression, head), /REGRESSION must be resolved/);
+  }
+  refused(check(declared + "\n<!--\n" + regression, head), /close.*comment/i);
+});

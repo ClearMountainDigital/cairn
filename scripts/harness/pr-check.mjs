@@ -32,27 +32,47 @@ const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Removes comments, fenced code and inline code, so samples are not read as the body. */
 export function visibleText(body, inline = "", problems = []) {
-  const lines = body.replace(/\r\n?/g, "\n").replace(/<!--[\s\S]*?-->/g, "").split("\n");
-  let fence = "";
+  let fence = "", comment = false;
   const visible = [];
-  for (const line of lines) {
+  for (const line of body.replace(/\r\n?/g, "\n").split("\n")) {
+    // Read the raw line. Removing a literal HTML comment inside a sample
+    // could turn a line of code into a closing fence.
     const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
     if (fence) {
-      if (marker && marker[1].startsWith(fence) && !marker[2].trim()) fence = "";
+      if (marker && marker[1].startsWith(fence) && /^[ \t]*$/.test(marker[2])) fence = "";
       continue;
     }
     // A backtick in the opening line's description makes it an inline
     // span, not the start of a fenced example that can hide later checks.
-    if (marker && !(marker[1][0] === "`" && marker[2].includes("`"))) {
+    if (!comment && marker && !(marker[1][0] === "`" && marker[2].includes("`"))) {
       fence = marker[1];
       continue;
     }
-    visible.push(line);
+    // An inline code span can quote a comment opener. Inside a comment,
+    // only the closing delimiter matters, even across lines.
+    const token = /<!--|(?<!`)(`+)(?!`)(.*?)(?<!`)\1(?!`)/g;
+    let start = 0, text = "";
+    while (start < line.length) {
+      if (comment) {
+        const end = line.indexOf("-->", start);
+        if (end === -1) break;
+        comment = false;
+        start = end + 3;
+        continue;
+      }
+      token.lastIndex = start;
+      const match = token.exec(line);
+      text += line.slice(start, match?.index ?? line.length);
+      if (!match) break;
+      if (match[0] === "<!--") comment = true;
+      else text += /^[a-f0-9]{7,40}$/.test(match[2]) ? match[2] : inline;
+      start = token.lastIndex;
+    }
+    visible.push(text);
   }
   if (fence) problems.push("Close the code fence before the end of the pull request.");
-  return visible.join("\n")
-    .replace(/`([a-f0-9]{7,40})`/g, "$1")
-    .replace(/`[^`\n]*`/g, inline);
+  if (comment) problems.push("Close the HTML comment before the end of the pull request.");
+  return visible.join("\n");
 }
 
 /** Splits a body into its ## sections, in order. */
