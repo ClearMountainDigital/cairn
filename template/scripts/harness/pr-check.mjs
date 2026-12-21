@@ -14,7 +14,11 @@ import { carryReview, changedPaths, evidenceProblems, mergeEvidence, targetConfi
 import { git, isRulesFile, loadConfig, matchesAny, repoRoot, currentBranch, targetFor } from "./lib.mjs";
 
 const FORMAT_LINE = "<!-- harness-pr: 2 -->";
-const TEST_CODES = ["S-EXPECTED", "SELECTOR-DRIFT", "COUNTER-STANDARD", "BEHAVIOUR-CHANGED", "FIXTURE-DRIFT", "OWNER-DECISION", "REGRESSION"];
+const CASE_CODES = ["NEW-COVERAGE", "MAINTENANCE"];
+const TEST_CODES = [
+  "S-EXPECTED", "SELECTOR-DRIFT", "COUNTER-STANDARD", "BEHAVIOUR-CHANGED",
+  "FIXTURE-DRIFT", "OWNER-DECISION", "REGRESSION", ...CASE_CODES,
+];
 const FIELDS = {
   "Risk & Rollback": ["Risk", "What could break", "Undo", "Release steps", "Live check"],
   Checklist: [
@@ -26,14 +30,77 @@ const NEVER_NONE = new Set(["Requirements and proof", "Undo"]);
 
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Removes comments, fenced code and inline code, so samples are not read as the body. */
-export function visibleText(body, inline = "") {
-  return body
-    .replace(/\r\n?/g, "\n")
-    .replace(/`([a-f0-9]{7,40})`/g, "$1")
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/^(```|~~~)[\s\S]*?^\1[^\n]*$/gm, "")
-    .replace(/`[^`\n]*`/g, inline);
+/** Read plain lines and a small set of explicit examples. Never splice evidence across a sample. */
+export function visibleText(body, inline = "", problems = []) {
+  let block;
+  const lines = body.replace(/\r\n?/g, "\n").split("\n");
+  const visible = lines.map((line, index) => {
+    const number = index + 1;
+    const reject = message => {
+      problems.push("Line " + number + ": " + message);
+      return "";
+    };
+    // Only a literal closing marker ends the current block. Read it before
+    // interpreting any comments, escapes or inline examples.
+    const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (block?.marker) {
+      if (fence && fence[1].startsWith(block.marker) && /^[ \t]*$/.test(fence[2])) block = undefined;
+      return "";
+    }
+    if (block) {
+      const end = line.indexOf("-->");
+      if (end !== -1) {
+        block = undefined;
+        if (line.slice(end + 3).trim()) return reject("Put text after a comment on a new line.");
+      }
+      return "";
+    }
+    if (fence && !(fence[1][0] === "`" && fence[2].includes("`"))) {
+      block = { marker: fence[1], number };
+      return "";
+    }
+
+    // Inline examples must close on this line. Removing a comment must
+    // preserve the surrounding words, including owner-only decisions.
+    const tokens = /<!--|`+/g;
+    let text = "", start = 0, token;
+    while ((token = tokens.exec(line))) {
+      text += line.slice(start, token.index);
+      if (line[token.index - 1] === "\\") {
+        return reject("Put escaped backticks or comment markers in a fenced example.");
+      }
+      if (token[0] === "<!--") {
+        if (/^-?>/.test(line.slice(tokens.lastIndex))) return reject("Use a complete HTML comment or a fenced example.");
+        const end = line.indexOf("-->", tokens.lastIndex);
+        if (end === -1) {
+          if (!/^ {0,3}$/.test(line.slice(0, token.index))) return reject("Start a multiline HTML comment on its own line.");
+          block = { number };
+          return "";
+        }
+        start = tokens.lastIndex = end + 3;
+      } else {
+        const from = tokens.lastIndex;
+        let close;
+        do { close = tokens.exec(line); } while (close && close[0] !== token[0]);
+        if (!close) return reject("Close inline code with matching backticks on this line or use a fenced example.");
+        const value = line.slice(from, close.index);
+        text += /^[a-f0-9]{7,40}$/.test(value) ? value : inline;
+        start = tokens.lastIndex;
+      }
+    }
+    return text + line.slice(start);
+  });
+  if (block) problems.push("Line " + block.number + ": Close the " + (block.marker ? "code fence" : "HTML comment") + " before the end of the pull request.");
+  // Never credit a header or path assembled from fragments around a sample.
+  for (const [index, text] of visible.entries()) {
+    if (!/^\s*TEST-CHANGE:/.test(text)) continue;
+    if (text !== lines[index]) problems.push("Line " + (index + 1) + ": Write the TEST-CHANGE header in plain text.");
+    if (visible[index + 1] !== lines[index + 1]) {
+      problems.push("Line " + (index + 2) + ": Write the exact test path in plain text.");
+      visible[index + 1] = "";
+    }
+  }
+  return visible.join("\n");
 }
 
 /** Splits a body into its ## sections, in order. */
@@ -88,16 +155,43 @@ export function parseIssues(answer) {
   return issues;
 }
 
+function hasAnswer(value) {
+  return value && /[\p{L}\p{N}]/u.test(value) && !/^(?:none|tbd|todo|n\/a|<[^>]+>)[.!]?$/i.test(value);
+}
+
+// The two additional codes describe added coverage and work on passing
+// tests. Neither can account for losing a file or changing a failing test.
+function caseEvidence(lines, start, code, path, status, add) {
+  const problem = message => add(`TEST-CHANGE: ${path} — ${message}`);
+  if (status === "D") problem(`${code} cannot explain a deleted file.`);
+  else if (status !== "M" && status !== "A") problem("Name a changed or added file in this pull request.");
+  else if (status === "A" && code === "MAINTENANCE") problem("MAINTENANCE requires an existing file. Use NEW-COVERAGE for additions.");
+
+  const fields = new Map();
+  for (let i = start; /^[ \t]+\S/.test(lines[i] ?? ""); i++) {
+    const [, label, value] = /^(Case|Catches|Proof|Baseline|Replaces):[ \t]*(.*)$/.exec(lines[i].trim()) ?? [];
+    if (!label) continue;
+    if (label === "Replaces") problem(`A Replaces: line cannot be used with ${code}.`);
+    if (fields.has(label)) problem(`Give each case a separate block with one ${label}: line.`);
+    fields.set(label, value);
+  }
+  const required = ["Case", "Catches", "Proof"];
+  if (code === "MAINTENANCE") required.push("Baseline");
+  for (const key of required) {
+    if (!hasAnswer(fields.get(key))) problem(`Give a concrete ${key}: value.`);
+  }
+}
+
 /**
  * Checks a body. mode: "open" (no ticked box allowed) or "merge" (every box must be ticked).
  * Returns { problems, info }.
  */
-export function checkBody(body, { owner, mode = "open", changedTests = [] }) {
+export function checkBody(body, { owner, mode = "open", changedTests = [], changedFiles = [] }) {
   const problems = [];
   const add = (p) => problems.push(p);
   if (body.trimStart().split(/\r?\n/, 1)[0].trimEnd() !== FORMAT_LINE) add(`The body must start with the line ${FORMAT_LINE}.`);
 
-  const text = visibleText(body);
+  const text = visibleText(body, "", problems);
   const all = sections(text);
   const needsTitle = `Needs ${owner}`;
   const lookTitle = `For ${owner} to look at`;
@@ -219,6 +313,7 @@ export function checkBody(body, { owner, mode = "open", changedTests = [] }) {
   if (closing) add(`"${closing[0]}" outside the Issues line would close that issue. Write "follow-up #<n>" or move it to Issues.`);
 
   // A filename in the summary or Tests line is not an explanation of a change.
+  const status = new Map(changedFiles.map(file => [file.path, file.status]));
   const declared = new Set();
   const lines = tech.split("\n");
   for (const [index, line] of lines.entries()) {
@@ -232,10 +327,13 @@ export function checkBody(body, { owner, mode = "open", changedTests = [] }) {
     if (code === "BEHAVIOUR-CHANGED" && !issue) add("TEST-CHANGE: BEHAVIOUR-CHANGED needs an issue number (#123).");
     const path = /^\s+(\S.*)$/.exec(lines[index + 1] ?? "")?.[1].trim();
     const reason = /^\s+(\S.*)$/.exec(lines[index + 2] ?? "")?.[1].trim();
-    if (!path || !reason || /^None\b/i.test(reason) || changedTests.includes(reason)) {
+    const detailed = CASE_CODES.includes(code);
+    if (!path || !reason || /^None\b/i.test(reason) || changedTests.includes(reason) ||
+        (detailed && (!hasAnswer(reason) || /^(Case|Catches|Proof|Baseline|Replaces):/.test(reason) || status.has(reason)))) {
       add("Each TEST-CHANGE: block needs an indented test path and an indented reason on separate lines.");
       continue;
     }
+    if (detailed) caseEvidence(lines, index + 3, code, path, status.get(path), add);
     declared.add(path);
   }
   for (const file of changedTests) {
@@ -321,8 +419,12 @@ function main() {
     process.exit(2);
   }
 
+  process.chdir(root); // Resolve relative body paths first, then compare from the repository root.
+  if (pr && ![pr.baseRefOid, pr.headRefOid].every(sha => /^[0-9a-f]{40}$/.test(sha))) {
+    throw new Error("Missing full PR base or head.");
+  }
   if (pr && value("--base") && value("--base") !== pr.baseRefName) throw new Error("--base must match the PR target.");
-  let changedTests = [];
+  let diff = { files: [], tests: [] };
   let evidence;
   let expectedTarget;
   if (merge) {
@@ -330,23 +432,25 @@ function main() {
     evidence = mergeEvidence(pr);
     config = evidence.config;
     // Compare the exact GitHub commits. This also covers deleted paths and large file lists.
-    const diff = changedPaths(config, pr.baseRefOid, pr.headRefOid);
-    changedTests = diff.tests;
+    diff = changedPaths(config, pr.baseRefOid, pr.headRefOid);
     pr.files = diff.files;
   } else {
     config = loadConfig(root);
     const branch = pr?.headRefName ?? currentBranch();
     const target = value("--base") ?? pr?.baseRefName ?? targetFor(branch, config);
     const resolve = (ref) => git(["rev-parse", "--verify", "--quiet", "--end-of-options", ref + "^{commit}"]);
-    const targetCommit = resolve("refs/remotes/origin/" + target) ?? resolve("refs/heads/" + target);
+    const targetCommit = pr?.baseRefOid ?? resolve("refs/remotes/origin/" + target) ?? resolve("refs/heads/" + target);
     if (value("--base") && !targetCommit) throw new Error("Fetch the requested target before checking this PR.");
     if (targetCommit) config = targetConfig(targetCommit) ?? config;
     expectedTarget = targetFor(branch, config);
-    const base = targetCommit && git(["merge-base", targetCommit, "HEAD"]);
-    if (base && (!pr || currentBranch() === pr.headRefName)) changedTests = changedPaths(config, base).tests;
+    const base = targetCommit && git(["merge-base", targetCommit, pr?.headRefOid ?? "HEAD"]);
+    if (targetCommit && !base) throw new Error("Fetch the pull request and target history before checking tests.");
+    if (base) diff = changedPaths(config, base, pr?.headRefOid);
   }
 
-  const { problems: bodyProblems, info } = checkBody(body, { owner: config.owner, mode: merge ? "merge" : "open", changedTests });
+  const { problems: bodyProblems, info } = checkBody(body, {
+    owner: config.owner, mode: merge ? "merge" : "open", changedTests: diff.tests, changedFiles: diff.files,
+  });
   problems.push(...bodyProblems);
   if (!merge && value("--base") && value("--base") !== expectedTarget) {
     // The owner takes release backports and merges from a separate checkout.

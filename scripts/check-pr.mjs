@@ -15,10 +15,12 @@ const config = targetConfig(base);
 if (!config) throw new Error("Missing target configuration.");
 const ancestor = git(["merge-base", base, head]);
 if (!ancestor) throw new Error("Fetch the complete PR history.");
+const diff = changedPaths(config, ancestor, head);
 const { problems, info } = checkBody(pr.body ?? "", {
   owner: config.owner,
   mode: "merge",
-  changedTests: changedPaths(config, ancestor, head).tests,
+  changedTests: diff.tests,
+  changedFiles: diff.files,
 });
 const target = targetFor(pr.head.ref, config);
 if (target !== pr.base.ref) problems.push("Expected PR target " + target + ".");
