@@ -17,7 +17,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { inspectProject, planChecks } from "./check-plan.mjs";
+import { inspectProject, planChecks, validatePostMergeSteps } from "./check-plan.mjs";
 import { runCheck } from "./run-check.mjs";
 import {
   changedFiles,
@@ -55,6 +55,7 @@ const localPassFile = join(state, "gate-pass-local");
 
 async function runSteps(steps, files, { base, keepGoing = false, allFiles = false } = {}) {
   const hook = mode.startsWith("pre-");
+  if (!hook && "postMerge" in config.gate) validatePostMergeSteps(config.gate.postMerge);
   let inventory = files;
   if (mode === "pr") inventory = checkoutFiles();
   if (mode === "pre-commit" && steps.some(step => step.component)) inventory = trackedFiles();

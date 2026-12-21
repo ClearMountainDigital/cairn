@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { inspectProject, planChecks, postMergeSteps } from "./check-plan.mjs";
+import { inspectProject, planChecks, postMergeSteps, validatePostMergeSteps } from "./check-plan.mjs";
 import { git, gitPaths, repoRoot } from "./lib.mjs";
 import { recordVerification } from "./post-merge-state.mjs";
 import { runCheck } from "./run-check.mjs";
@@ -16,7 +16,7 @@ function fetchTip(target) {
 async function runIsolated(record, config, dir) {
   const { tip, parent, checks } = record;
   const steps = postMergeSteps(config.gate, parent);
-  if (!Array.isArray(steps) || !steps.length) throw new Error("Supply at least one gate.postMerge check.");
+  validatePostMergeSteps(steps);
   const cwd = join(dir, "checkout");
   const env = { HOME: dir, TMPDIR: dir, TEMP: dir, TMP: dir, GIT_TERMINAL_PROMPT: "0" };
   for (const key of ["PATH", "SystemRoot", "ComSpec", "PATHEXT", "LANG"]) {
@@ -29,10 +29,9 @@ async function runIsolated(record, config, dir) {
   local("-C", cwd, "fetch", "--quiet", "--no-tags", "--depth=1", repoRoot(), tip, parent);
   local("-C", cwd, "checkout", "--quiet", "--detach", tip);
   const paths = gitPaths(["ls-tree", "-rz", "--full-tree", "--name-only", tip]);
-  const project = inspectProject(config, paths);
+  const project = inspectProject(config, paths, undefined, { postMerge: true });
   const { plan } = planChecks(steps, paths, project, { allFiles: true, tracked: paths });
   for (const { step, command, reason } of plan) {
-    if (!step.name?.trim()) throw new Error("Give every post-merge check a name.");
     console.log(`${command ? "Run" : "Skip"} ${step.name} — ${reason}`);
     if (!command) continue;
     const result = await runCheck(step, command, { cwd, env, timeoutMs: 60_000 });

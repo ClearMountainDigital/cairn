@@ -103,8 +103,10 @@ it runs `git diff --check` from that parent to the current target. This fallback
 checks whitespace only. Add a project check to catch build or behaviour changes.
 
 Each step needs `name` and `run`. Optional `component` and `capability` use the same
-full-project selection as the release gate. Use `requireTests` for tests. At least
-one check must run. An empty list or all checks skipped leaves the result unverified.
+full-project selection as the release gate. A component named only in `postMerge`
+affects only that phase. Use `requireTests` for tests. PR and release gates reject
+an empty list or a missing name or command. At least one check must run during
+handoff. If all checks are skipped, the result stays unverified.
 
 Cairn runs each command locally with a 60-second limit in a temporary checkout of the
 exact target commit. It reuses no PR or CI results. Choose commands that can run

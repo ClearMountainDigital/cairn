@@ -17,6 +17,15 @@ export function postMergeSteps(gate, parent) {
   return [{ name: "whitespace only (no postMerge or typecheck configured)", run: `git diff --check ${parent} HEAD --` }];
 }
 
+export function validatePostMergeSteps(steps) {
+  if (!Array.isArray(steps) || !steps.length) throw new Error("Supply at least one gate.postMerge check.");
+  for (const step of steps) {
+    if (typeof step?.name !== "string" || !step.name.trim() || typeof step.run !== "string" || !step.run.trim()) {
+      throw new Error("Give every gate.postMerge check a name and a command in run.");
+    }
+  }
+}
+
 function validateRoot(path) {
   if (path !== "." && (typeof path !== "string" || path.includes("\\") ||
       path.split("/").some(part => ["", ".", ".."].includes(part)))) {
@@ -26,7 +35,7 @@ function validateRoot(path) {
 
 // Keep inferred evidence and owner decisions separate. A command can name a
 // directory even when it has no manifest or its last file was just deleted.
-export function inspectProject(config, paths, baseline) {
+export function inspectProject(config, paths, baseline, { postMerge = false } = {}) {
   const { components = {}, shared = [] } = config.checkSelection ?? {};
   if (!components || typeof components !== "object" || Array.isArray(components)) {
     throw new Error("Use a directory map for checkSelection.components.");
@@ -34,7 +43,11 @@ export function inspectProject(config, paths, baseline) {
   const roots = new Map(Object.entries(components));
   for (const phase of ["pr", "release", "prePush", "preCommit", "postMerge"]) {
     for (const step of config.gate[phase] ?? []) {
-      if (step.component !== undefined && !roots.has(step.component)) roots.set(step.component, {});
+      if (step.component !== undefined && !roots.has(step.component)) {
+        // A narrower smoke check must not take files away from the existing gates.
+        if (phase === "postMerge" && !postMerge) validateRoot(step.component);
+        else roots.set(step.component, {});
+      }
       if (step.capability !== undefined && !capabilities.includes(step.capability)) {
         throw new Error(`Unknown capability on ${step.name}. Use web or migrations.`);
       }

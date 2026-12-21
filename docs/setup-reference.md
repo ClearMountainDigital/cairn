@@ -122,7 +122,9 @@ node /path/to/cairn/setup.mjs --target /path/to/project --update
    with `"when": ["[.]md$"]`. File filters select commands. Check the test runner's own
    output to confirm which tests ran. Choose a quick [post-merge check](../template/docs/harness/checks.md#post-merge-checks)
    in `gate.postMerge`. Existing installations keep their commands. The new settings
-   apply to merges after they land on the target.
+   apply to merges after they land on the target. Agent hooks prefer the primary
+   checkout's scripts. Update that checkout to 3.3.0 on request before relying on
+   the hook to enforce the pause across linked worktrees.
 5. Update open pull requests. Run the gate again on the clean task commit with origin
    available. Use the full commit ID in the [Gate and Review lines](../template/docs/harness/pull-requests.md)
    and add a separate declaration for each modified or deleted test. Refresh owner

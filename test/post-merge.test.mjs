@@ -21,7 +21,7 @@ function commit(cwd, message) {
 }
 
 // The owner merges outside the developer's clone, leaving its remote-tracking ref stale.
-function project(t, step, { incompatible = false, initial = false, legacy = false } = {}) {
+function project(t, step, { incompatible = false, initial = false, legacy = false, nested = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "cairn-handoff-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const app = join(dir, "app");
@@ -32,6 +32,7 @@ function project(t, step, { incompatible = false, initial = false, legacy = fals
   git(app, "init", "-qb", "main");
   run(app, process.execPath, setup, "--yes", "--flow", "trunk");
   const config = JSON.parse(readFileSync(join(app, "harness.config.json")));
+  if (nested) config.gate.pr = [{ name: "app tests", component: "app", run: "node --check {files}" }];
   if (legacy) config.gate.pr = [{ name: "typecheck", ...step }];
   else config.gate.postMerge = Array.isArray(step) ? step : [{ name: "integrated check", ...step }];
   if (initial) rmSync(join(app, "harness.config.json"));
@@ -44,6 +45,10 @@ function project(t, step, { incompatible = false, initial = false, legacy = fals
   git(app, "fetch", "-q", "origin", "main");
   git(app, "worktree", "add", "-qb", "feat/consume-api", task);
   write(task, "consumer.cjs", "require('./api.cjs').legacy();");
+  if (nested) {
+    mkdirSync(join(task, "app", "client"), { recursive: true });
+    write(task, "app/client/entry.cjs", "module.exports = 1;");
+  }
   if (initial) write(task, "harness.config.json", JSON.stringify(config));
   if (incompatible) {
     // The proposed change also tries to replace the target's check.
@@ -204,5 +209,33 @@ test("9. Setup shows and preserves the project's post-merge command on upgrade",
   for (const flags of [["--dry-run"], []]) {
     assert.match(install("--update", ...flags), /postMerge.*node smoke\.cjs/);
     assert.deepEqual(settings().gate, config.gate);
+  }
+});
+
+test("10. A nested post-merge check keeps the parent component's PR coverage", t => {
+  const { task, handoff } = project(t, {
+    component: "app/client", run: "test {files} = app/client/entry.cjs",
+  }, { nested: true });
+  const preview = spawnSync(process.execPath, ["scripts/harness/gate.mjs", "pr", "--preview"], { cwd: task, env, encoding: "utf8" });
+  assert.equal(preview.status, 0, preview.stdout + preview.stderr);
+  assert.match(preview.stdout, /RUN app tests/);
+  assert.match(preview.stdout, /node --check 'app\/client\/entry.cjs'/);
+  const result = handoff(task);
+  assert.equal(result.status, 0, result.output);
+  assert.match(result.output, /integrated check passed/);
+});
+
+test("11. The gates catch an unusable post-merge policy before it lands", t => {
+  const { task } = project(t, { run: "node consumer.cjs" });
+  const config = JSON.parse(readFileSync(join(task, "harness.config.json")));
+  config.gate.pr = [{ name: "build", run: "node --check consumer.cjs" }];
+  for (const steps of [[], [{ name: "empty command", run: " " }], [{ run: "node consumer.cjs" }]]) {
+    config.gate.postMerge = steps;
+    write(task, "harness.config.json", JSON.stringify(config));
+    for (const phase of ["pr", "release"]) {
+      const result = spawnSync(process.execPath, ["scripts/harness/gate.mjs", phase, "--preview"], { cwd: task, env, encoding: "utf8" });
+      assert.equal(result.status, 1, result.stdout);
+      assert.match(result.stderr, /gate\.postMerge/);
+    }
   }
 });

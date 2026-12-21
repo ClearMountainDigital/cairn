@@ -192,7 +192,9 @@ gh pr merge <n> --merge --match-head-commit <reviewed commit>
 
 ## After a merge
 
-From any worktree with Cairn installed, including after a merge on GitHub, run
+Use a merge commit so its first parent holds the settings from before the change.
+Rebasing several commits can put new settings in that parent. From any worktree
+with Cairn installed, including after a merge on GitHub, run
 `gh pr view <n> --json state,baseRefName,mergeCommit`. Check for `MERGED`. Use
 `baseRefName` as the target and `mergeCommit.oid` as the full merge SHA.
 
@@ -232,8 +234,13 @@ If an interrupted run left a `.lock` file, check the process ID in it. Only afte
 confirming that run has stopped, remove that lock and repeat the handoff.
 Keep the JSON report so the original merge still determines which checks run.
 
-If the original settings are invalid, keep the pause in place and ask {{OWNER}}
-to review the repair. A later settings change cannot silently waive a required check.
+If the original settings themselves cannot run, keep the pause in place. Only
+{{OWNER}} can approve replacement checks. Have {{OWNER}} land the corrected
+settings and verify a subsequent merge against them in a separate clone. After
+confirming that pass on the current target, {{OWNER}} can archive the affected
+target's JSON report outside the shared directory and repeat that handoff here
+with the subsequent merge ID. Keep both reports and the original task until the
+new check passes here too.
 
 ### Update only on request
 
