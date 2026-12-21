@@ -49,7 +49,8 @@ reads are in `harness.config.json`.
    `.github/PULL_REQUEST_TEMPLATE.md` into a file, check it with
    `node scripts/harness/pr-check.mjs --body-file <file>`, then open the pull request with one
    `gh pr create ... --body-file <full path>` command, alone. Write `Fixes #<n>` for each issue
-   it finishes and `Part of #<n>` for partial work.
+   it finishes and `Part of #<n>` for partial work. Follow `docs/harness/issues.md` for intake,
+   readiness and mapping acceptance criteria to proof.
 6. **"Needs {{OWNER}}" boxes.** Only {{OWNER}} ticks one, on GitHub. Never write one ticked, and
    never tick one with a browser or a script.
 7. **Tests.** Follow `docs/harness/testing.md`. A failing test is a finding, not an obstacle.

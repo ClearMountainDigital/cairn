@@ -1,0 +1,29 @@
+name: Parent issue
+description: Coordinate one outcome across independently testable pieces of work.
+body:
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Outcome and decision owner
+      description: Who benefits, how will you measure success and who accepts the result?
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: What is included and excluded? Link a spec or decision record if useful.
+    validations:
+      required: true
+  - type: textarea
+    id: delivery
+    attributes:
+      label: Delivery
+      description: Identify independent child issues and blockers. Use tracker relationships when available and explain sequencing decisions.
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance
+      description: What evidence will demonstrate the complete outcome? Which release, deployment or owner decision is needed?
+    validations:
+      required: true

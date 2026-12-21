@@ -43,7 +43,7 @@ node /path/to/cairn/setup.mjs --target /path/to/project --owner Chris --flow rel
 | `--ci-runner ubuntu-24.04` | Runner label in a new Verify workflow. Default is `ubuntu-24.04`. |
 | `--version` | Print the installer version and a SHA-256 fingerprint of its source files. |
 | `--update` | Upgrade a project: rewrite the harness's own files, keep the project's. |
-| `--force` | Overwrite every file, the project's own included. |
+| `--force` | Overwrite project files except a customized issue menu. |
 | `--dry-run` | Preview the installation plan, including Git initialization and hook setup, without changing the project. |
 | `--no-package-scripts` | Do not add `gate:pr` and the others to `package.json`. |
 | `--no-git-hooks` | Leave Git hook registration alone in setup and new worktrees. |
@@ -136,6 +136,19 @@ installed before Cairn 1.1.0 gain a fingerprint on their next upgrade.
 Cairn 3 introduces version 2 of the PR body while retaining Cairn 2’s evidence checks. After upgrading, migrate open PRs using the
 [section guide](../template/docs/harness/pull-requests.md) before editing or merging them.
 The validator rejects version 1 bodies. Existing installations keep their old rules until upgraded.
+
+### Moving to 3.1
+
+Preview the update. On a project without issue templates, setup adds four GitHub forms
+under `.github/ISSUE_TEMPLATE/`. Existing forms, a menu configuration or a legacy issue
+template keep the project's entire menu in place. Editing, adding or deleting a form also
+preserves the menu on subsequent upgrades, even with `--force`. Compare the
+[stock forms](../template/.github/ISSUE_TEMPLATE/) and adopt questions by hand if needed.
+The [readiness guide](../template/docs/harness/issues.md) works with any tracker.
+
+The hybrid PR format remains version 2. Its documented Issues field is now checked on
+open and merge. Correct existing answers using the [checklist examples](../template/docs/harness/pull-requests.md#9-checklist).
+The validator runs offline and never changes a ticket, assigns a label or creates a board.
 
 ## Version Cairn
 

@@ -1,0 +1,22 @@
+name: Engineering task or investigation
+description: Describe a technical risk, maintenance task or decision to make.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Why now?
+      description: What is costly, unreliable, unclear or hard to maintain? Give an example.
+    validations:
+      required: true
+  - type: textarea
+    id: deliverable
+    attributes:
+      label: What should this produce?
+      description: Name the change, measurement, decision or document and who will use it.
+    validations:
+      required: true
+  - type: textarea
+    id: constraints
+    attributes:
+      label: What must keep working?
+      description: List known consumers, interfaces or operating constraints.

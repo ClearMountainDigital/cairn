@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { digest } from "../lib/install-record.mjs";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const scratch = mkdtempSync(join(tmpdir(), "cairn-install-"));
@@ -35,6 +36,89 @@ function project() {
   git(dir, "init", "-q", "-b", "main");
   return dir;
 }
+
+const menu = ".github/ISSUE_TEMPLATE";
+const forms = ["bug", "improvement", "engineering", "parent"].map(name => menu + "/" + name + ".yml");
+
+test("setup previews and installs the issue forms together and updates unchanged copies", () => {
+  const dir = project();
+  const preview = install(dir, "--dry-run");
+  for (const file of forms) assert.ok(preview.stdout.includes(file));
+  assert.ok(!existsSync(join(dir, menu)));
+  install(dir);
+  const settings = JSON.parse(read(dir, config));
+  for (const file of forms) {
+    assert.equal(settings.installation.files[file], digest(read(dir, file)));
+  }
+  const original = read(dir, forms[0]);
+  write(dir, forms[0], "previous version");
+  settings.installation.files[forms[0]] = digest("previous version");
+  write(dir, config, JSON.stringify(settings));
+  install(dir, "--update", "--flow", "release");
+  assert.equal(read(dir, forms[0]), original);
+});
+
+test("a project issue menu, even just a config or a legacy file, keeps its own choices", () => {
+  for (const path of [menu + "/config.yml", menu + "/idea.yaml", forms[0], "ISSUE_TEMPLATE.md",
+    "docs/ISSUE_TEMPLATE.md", ".github/ISSUE_TEMPLATE.md"]) {
+    const dir = project();
+    write(dir, path, "project issue template\r\n");
+    install(dir);
+    const { stderr } = install(dir, "--update");
+    assert.match(stderr, /issue template/i);
+    assert.equal(read(dir, path), "project issue template\r\n");
+    assert.ok(existsSync(join(dir, "docs/harness/issues.md")));
+    const files = JSON.parse(read(dir, config)).installation.files;
+    for (const file of forms) {
+      assert.equal(existsSync(join(dir, file)), file === path);
+      assert.ok(!Object.hasOwn(files, file));
+    }
+  }
+});
+
+test("editing one issue form keeps the entire menu, even with --force", () => {
+  const dir = project();
+  install(dir);
+  write(dir, forms[0], "project questions");
+  const settings = JSON.parse(read(dir, config));
+  write(dir, forms[1], "previous version");
+  settings.installation.files[forms[1]] = digest("previous version");
+  write(dir, config, JSON.stringify(settings));
+  for (const mode of ["--update", "--force"]) {
+    install(dir, mode);
+    assert.equal(read(dir, forms[0]), "project questions");
+    assert.equal(read(dir, forms[1]), "previous version");
+  }
+});
+
+test("upgrades leave removed issue forms out of the menu", () => {
+  const dir = project();
+  install(dir);
+  rmSync(join(dir, forms[1]));
+  for (let i = 0; i < 2; i++) {
+    install(dir, "--update");
+    assert.ok(!existsSync(join(dir, forms[1])));
+  }
+  rmSync(join(dir, menu), { recursive: true });
+  install(dir, "--update");
+  assert.ok(!existsSync(join(dir, menu)));
+});
+
+test("setup leaves a linked issue menu alone", () => {
+  const dir = project();
+  const outside = project();
+  mkdirSync(join(dir, ".github"));
+  symlinkSync(outside, join(dir, menu), "dir");
+  install(dir);
+  assert.ok(lstatSync(join(dir, menu)).isSymbolicLink());
+  for (const file of forms) assert.ok(!existsSync(join(dir, file)));
+  const linkedFile = project();
+  mkdirSync(join(linkedFile, menu), { recursive: true });
+  symlinkSync(join(outside, "missing.yml"), join(linkedFile, forms[0]));
+  install(linkedFile, "--update");
+  assert.ok(!existsSync(join(outside, "missing.yml")));
+  assert.ok(!existsSync(join(linkedFile, forms[1])));
+});
 
 test("skipped project files and edited installed files survive two upgrades", () => {
   const dir = project();

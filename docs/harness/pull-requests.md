@@ -149,8 +149,18 @@ One line each, `- **<item>:** <answer>`.
 | Database changes | Each migration, and whether it is applied yet. |
 | Issues | `Fixes #<n>`, `Part of #<n>`, or `None (why)`. |
 
-A closing word (fix, close, resolve) before an issue number anywhere but the Issues line is
-refused, because GitHub would close that issue.
+Use one plain-text Issues line. Separate relationships with commas and name each
+positive issue number once. Use the exact wording and capitalization shown below.
+
+- `Fixes #12, Part of #34` finishes the child and leaves its parent open.
+- `Part of #34` advances an issue without claiming completion.
+- `None (editorial correction without a ticket)` gives a reason when no issue applies.
+
+On an existing PR, replace placeholders, bare `None` or conflicting links such as
+`Fixes #12, Part of #12`. Do not put links in a no-issue reason. Keep closing
+keywords such as fix, close and resolve away from issue numbers elsewhere in the body.
+The check reads the text offline. It cannot verify issue existence or determine
+whether a change shipped. Use [the issue guide](issues.md) to map criteria to proof.
 
 ### 10. Technical details
 

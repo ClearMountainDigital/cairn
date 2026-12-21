@@ -530,6 +530,16 @@ describe("pull request check", () => {
     assert.equal(r.status, 0, r.stderr);
   });
 
+  test("the installed PR check validates issue references on the Issues line", () => {
+    for (const answer of ["Fixes #21, Part of #22", "None (Requested during review)"]) {
+      const result = check(GOOD_BODY.replace("Fixes #12", answer));
+      assert.equal(result.status, 0, result.stderr);
+    }
+    const invalid = check(GOOD_BODY.replace("Fixes #12", "Fixes #21, Part of #21"));
+    assert.equal(invalid.status, 1);
+    assert.match(invalid.stderr, /Issues/);
+  });
+
   test("hybrid sections require substantive answers in the right place", () => {
     for (const [from, to, expected] of [
       ["harness-pr: 2", "harness-pr: 1", /harness-pr: 2/],
