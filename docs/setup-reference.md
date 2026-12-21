@@ -177,6 +177,18 @@ The hybrid PR format remains version 2. Its documented Issues field is now check
 open and merge. Correct existing answers using the [checklist examples](../template/docs/harness/pull-requests.md#9-checklist).
 The validator runs offline and never changes a ticket, assigns a label or creates a board.
 
+## Optional GitHub Projects tracking in 3.4.0
+
+Setup installs the [tracker command and guide](../template/docs/harness/tracker.md).
+It leaves board access off unless the project enables it in `harness.config.json`.
+Existing settings, issue forms, local checks and workflows stay under project control.
+Preview an upgrade with `--update --dry-run` and review preserved files. If you
+customized the PR validator, compare its Issues grammar with `scripts/harness/pr-body.mjs`.
+The tracker reads the shared hybrid format independently of a custom validator.
+
+See [the optional skills decision](tracker-design.md) for the upstream install
+and upgrade paths. No extra agent or background job is needed.
+
 ## Version Cairn
 
 Cairn uses stable [Semantic Versioning 2.0.0](https://semver.org/) for its documented setup

@@ -12,6 +12,8 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { carryReview, changedPaths, evidenceProblems, mergeEvidence, targetConfig } from "./pr-evidence.mjs";
 import { git, isRulesFile, loadConfig, matchesAny, repoRoot, currentBranch, targetFor } from "./lib.mjs";
+import { visibleText, sections, issueLinks } from "./pr-body.mjs";
+export { visibleText, parseIssues } from "./pr-body.mjs";
 
 const FORMAT_LINE = "<!-- harness-pr: 2 -->";
 const CASE_CODES = ["NEW-COVERAGE", "MAINTENANCE"];
@@ -30,93 +32,6 @@ const NEVER_NONE = new Set(["Requirements and proof", "Undo"]);
 
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Read plain lines and a small set of explicit examples. Never splice evidence across a sample. */
-export function visibleText(body, inline = "", problems = []) {
-  let block;
-  const lines = body.replace(/\r\n?/g, "\n").split("\n");
-  const visible = lines.map((line, index) => {
-    const number = index + 1;
-    const reject = message => {
-      problems.push("Line " + number + ": " + message);
-      return "";
-    };
-    // Only a literal closing marker ends the current block. Read it before
-    // interpreting any comments, escapes or inline examples.
-    const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
-    if (block?.marker) {
-      if (fence && fence[1].startsWith(block.marker) && /^[ \t]*$/.test(fence[2])) block = undefined;
-      return "";
-    }
-    if (block) {
-      const end = line.indexOf("-->");
-      if (end !== -1) {
-        block = undefined;
-        if (line.slice(end + 3).trim()) return reject("Put text after a comment on a new line.");
-      }
-      return "";
-    }
-    if (fence && !(fence[1][0] === "`" && fence[2].includes("`"))) {
-      block = { marker: fence[1], number };
-      return "";
-    }
-
-    // Inline examples must close on this line. Removing a comment must
-    // preserve the surrounding words, including owner-only decisions.
-    const tokens = /<!--|`+/g;
-    let text = "", start = 0, token;
-    while ((token = tokens.exec(line))) {
-      text += line.slice(start, token.index);
-      if (line[token.index - 1] === "\\") {
-        return reject("Put escaped backticks or comment markers in a fenced example.");
-      }
-      if (token[0] === "<!--") {
-        if (/^-?>/.test(line.slice(tokens.lastIndex))) return reject("Use a complete HTML comment or a fenced example.");
-        const end = line.indexOf("-->", tokens.lastIndex);
-        if (end === -1) {
-          if (!/^ {0,3}$/.test(line.slice(0, token.index))) return reject("Start a multiline HTML comment on its own line.");
-          block = { number };
-          return "";
-        }
-        start = tokens.lastIndex = end + 3;
-      } else {
-        const from = tokens.lastIndex;
-        let close;
-        do { close = tokens.exec(line); } while (close && close[0] !== token[0]);
-        if (!close) return reject("Close inline code with matching backticks on this line or use a fenced example.");
-        const value = line.slice(from, close.index);
-        text += /^[a-f0-9]{7,40}$/.test(value) ? value : inline;
-        start = tokens.lastIndex;
-      }
-    }
-    return text + line.slice(start);
-  });
-  if (block) problems.push("Line " + block.number + ": Close the " + (block.marker ? "code fence" : "HTML comment") + " before the end of the pull request.");
-  // Never credit a header or path assembled from fragments around a sample.
-  for (const [index, text] of visible.entries()) {
-    if (!/^\s*TEST-CHANGE:/.test(text)) continue;
-    if (text !== lines[index]) problems.push("Line " + (index + 1) + ": Write the TEST-CHANGE header in plain text.");
-    if (visible[index + 1] !== lines[index + 1]) {
-      problems.push("Line " + (index + 2) + ": Write the exact test path in plain text.");
-      visible[index + 1] = "";
-    }
-  }
-  return visible.join("\n");
-}
-
-/** Splits a body into its ## sections, in order. */
-function sections(text) {
-  const out = [];
-  let current = null;
-  for (const line of text.split("\n")) {
-    const heading = /^## (.+?)\s*$/.exec(line);
-    if (heading) {
-      current = { title: heading[1], lines: [] };
-      out.push(current);
-    } else if (current) current.lines.push(line);
-  }
-  return out.map((s) => ({ title: s.title, text: s.lines.join("\n").trim() }));
-}
-
 /** The checkboxes in a piece of text: { ticked, label }. */
 export function boxes(text) {
   return [...text.matchAll(/^\s*[-*] \[( |x|X)\] +(.+)$/gm)].map((m) => ({ ticked: m[1] !== " ", label: m[2].replace(/[*_`]/g, "").trim() }));
@@ -130,29 +45,6 @@ export function riskLevel(answer) {
   if (words.includes("medium")) return "Medium";
   if (words.includes("low")) return "Low";
   return null;
-}
-
-/** Parse a complete Issues answer. Never return a partial set of issue numbers. */
-export function parseIssues(answer) {
-  if (typeof answer !== "string" || /[\r\n]/.test(answer)) return null;
-  const reason = /^None \(([^()]+)\)$/.exec(answer)?.[1].trim();
-  if (reason) {
-    const placeholder = /^(?:why|reason|tbd|todo|none|n\/a|<[^>]+>)$/i;
-    if (!/\p{L}/u.test(reason) || placeholder.test(reason) || /#\d+|\/issues\/\d+|https?:\/\//i.test(reason)) return null;
-    return { fixes: [], partOf: [], reason };
-  }
-  const issues = { fixes: [], partOf: [], reason: null };
-  const seen = new Set();
-  for (const item of answer.split(",")) {
-    const match = /^(Fixes|Part of) #([1-9]\d*)$/.exec(item.trim());
-    if (!match) return null;
-    const number = Number(match[2]);
-    if (!Number.isSafeInteger(number) || seen.has(number)) return null;
-    seen.add(number);
-    if (match[1] === "Fixes") issues.fixes.push(number);
-    else issues.partOf.push(number);
-  }
-  return issues;
 }
 
 function hasAnswer(value) {
@@ -298,18 +190,11 @@ export function checkBody(body, { owner, mode = "open", changedTests = [], chang
   if (gate.length !== 1 || (!info.gate && !reportedFailure(gate[0]))) add("Technical details needs one **Gate:** passed on <full SHA> line.");
   if (review.length !== 1 || (!info.review && !reportedFailure(review[0]))) add("Technical details needs one **Review:** clean on <full SHA> or carried from <full SHA> line.");
 
-  // Exempt exactly the Issues row we read in Checklist. A second row or hidden
-  // text on that line would make the visible answer ambiguous.
-  const issueRow = /^[ \t]*- \*\*Issues:\*\*[ \t]*(.*)$/gm;
-  const rows = [...body.matchAll(issueRow)];
-  const continued = /^- \*\*Issues:\*\*.*\n\s*(?!- \*\*)\S/m.test(get("Checklist"));
-  info.issues = rows.length === 1 && rows[0][1].trim() === answers.Issues && !continued
-    ? parseIssues(answers.Issues) : null;
+  const { issues, closing } = issueLinks(body, get("Checklist"));
+  info.issues = issues;
   if (!info.issues) {
     add('Checklist: use one Issues line. List each issue once, e.g. "Fixes #12, Part of #34", or explain the omission, e.g. "None (editorial correction without a ticket)".');
   }
-  const withoutIssues = body.replace(issueRow, "");
-  const closing = /\b(close[sd]?|fix(?:e[sd])?|resolve[sd]?)(?:[ \t]*:)?\s+(?:(?:[\w.-]+\/[\w.-]+)?#|https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/)\d+/i.exec(withoutIssues);
   if (closing) add(`"${closing[0]}" outside the Issues line would close that issue. Write "follow-up #<n>" or move it to Issues.`);
 
   // A filename in the summary or Tests line is not an explanation of a change.

@@ -7,6 +7,7 @@ Cairn ({{HARNESS_VERSION}}). The settings are in `harness.config.json`.
 | Page | Covers |
 | --- | --- |
 | [issues.md](issues.md) | Intake, parent issues, blockers, readiness and proof |
+| [tracker.md](tracker.md) | Optional GitHub project preview, progress updates and weekly report |
 | [branch-naming.md](branch-naming.md) | Branch and worktree names |
 | [checks.md](checks.md) | Preview checks, select components and verify that tests ran |
 | [releases.md](releases.md) | The flow, the two gates, CI, who merges, the review loop, hotfixes |
@@ -23,6 +24,7 @@ Cairn ({{HARNESS_VERSION}}). The settings are in `harness.config.json`.
 | Command | What it does |
 | --- | --- |
 | `node scripts/harness/target-branch.mjs` | Prints the branch new work merges into |
+| `node scripts/harness/tracker.mjs preview` | Shows proposed board changes and the evidence for each one without writing |
 | `node scripts/harness/check-branch-name.mjs [name]` | Checks a branch name |
 | `node scripts/harness/gate.mjs pr --catch-up` | The PR gate |
 | `node scripts/harness/gate.mjs release` | The release gate |
