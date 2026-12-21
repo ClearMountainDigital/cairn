@@ -102,7 +102,7 @@ new branch from that refreshed tip. It leaves the current checkout in place.
 2. Run the PR gate and open the pull request against `{{DEFAULT_BRANCH}}`.
 3. Merge when "Who merges" allows it. Tell {{OWNER}} it waits for the deploy.
 4. Bring the fix into the release branch with a pull request from `{{DEFAULT_BRANCH}}` into the
-   release branch. {{OWNER}} merges that one. If it has a conflict, make a `chore/` branch from
+   release branch. Ask {{OWNER}} to merge it. If it has a conflict, make a `chore/` branch from
    the release branch, merge `origin/{{DEFAULT_BRANCH}}` into it, resolve, and open that instead.
    This `chore/` branch is the one exception to "never merge `{{DEFAULT_BRANCH}}` into a branch
    that targets the release branch".
@@ -145,7 +145,7 @@ An agent merges its own pull request when all of these hold:
 5. `node scripts/harness/pr-check.mjs --pr <n> --merge --head-commit <sha>` passes. The agent hook runs it on every
    `gh pr merge`.
 
-{{OWNER}} merges these personally:
+Leave the following merges to {{OWNER}}.
 
 <!-- flow:release -->
 - The release branch into `{{DEFAULT_BRANCH}}`.

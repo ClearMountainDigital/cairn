@@ -63,7 +63,7 @@ gh pr merge <n> --merge --match-head-commit <sha>
 
 ## 4. Verify the merged result before cleanup
 
-Never add `--delete-branch` or `-d` to the merge command. Even when Chris merged on
+Never add `--delete-branch` or `-d` to the merge command. Even when the owner merged on
 GitHub, check the result before deleting anything.
 
 ```bash
@@ -77,13 +77,13 @@ merge SHA. Keep this ID for retries.
 node scripts/harness/handoff.mjs <target> <merge-sha>
 ```
 
-Report three results to Chris. Did the merge reach the remote target? Which checks
+Report three results to the owner. Did the merge reach the remote target? Which checks
 ran on its latest commit and what passed? Is the primary checkout current? Include
 the commit IDs, checkout path, branch and next step.
 
 Stop on a failed or unverified result or any nonzero exit. Keep the task branch and
 worktree. Follow [After a merge](../../../docs/harness/releases.md#after-a-merge)
-to recover or to update the primary checkout if Chris explicitly asks.
+to recover or to update the primary checkout if the owner explicitly asks.
 
 ## 5. Clean up
 

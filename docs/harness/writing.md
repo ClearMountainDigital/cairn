@@ -1,6 +1,6 @@
 # Writing
 
-Everything a user or Chris reads follows this page: the product's words and errors, help
+Everything a user or the owner reads follows this page: the product's words and errors, help
 pages, emails, release notes, pull request summaries and agent messages.
 
 ## For users
@@ -22,14 +22,14 @@ pages, emails, release notes, pull request summaries and agent messages.
 - **No promises.** Never promise a fix or a date that is not certain.
 - **Names.** Use the words in `CONTEXT.md`.
 
-## For Chris
+## For the owner
 
-Every agent message passes this check before it is sent. Read the draft as Chris. If a
+Every agent message passes this check before it is sent. Read the draft as the owner. If a
 sentence makes them stop and say "wait — what?", it is not ready.
 
-1. **The premise is on the page.** Chris can follow it without knowing a file, function,
+1. **The premise is on the page.** Make it clear to the owner without assuming they know a file, function,
    table or package. Define each technical term the first time.
-2. **Every noun is theirs.** Use the words from `CONTEXT.md` and from Chris's own messages.
+2. **Every noun is theirs.** Use the words from `CONTEXT.md` and from the owner's own messages.
 3. **The outcome leads.** First line: what changed, whether it worked, what to do next.
 4. **Simple register.** Short common words, one idea per sentence, active voice.
 

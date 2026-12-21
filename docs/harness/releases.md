@@ -61,16 +61,16 @@ An agent merges its own pull request when all of these hold:
    `scripts/harness/review-still-valid.mjs`, taken from the target branch, prints
    `review still valid`. The check compares all paths in the original and final changes,
    including paths that disappeared during conflict resolution.
-4. Every "Needs Chris" box is ticked by Chris on GitHub, and the `For commit:` line names
+4. Every "Needs the owner" box is ticked by the owner on GitHub, and the `For commit:` line names
    the head commit. If `ownerGitHubLogin` is configured and there are boxes, the named
    account must also have approved that commit on GitHub.
 5. `node scripts/harness/pr-check.mjs --pr <n> --merge --head-commit <sha>` passes. The agent hook runs it on every
    `gh pr merge`.
 
-Chris merges these personally:
+Leave the following merges to the owner.
 
-- A pull request with a `- [ ] Chris merges: <why>` box.
-- A pull request whose risk is High, until Chris ticks its `Read and approve` box.
+- A pull request with a `- [ ] the owner merges: <why>` box.
+- A pull request whose risk is High, until the owner ticks its `Read and approve` box.
 
 Right before the merge, check that the branch still holds the newest target:
 
@@ -99,11 +99,11 @@ gh pr merge <n> --merge --match-head-commit <reviewed commit>
    issue for it, name the issue in the pull request body, and let it pass.
 4. Fix every confirmed important finding, commit, push, and run the PR gate again.
 5. Go back to step 1. The number of rounds has no limit.
-6. Stop and ask Chris when a fix needs a decision that is Chris's.
+6. Stop and ask the owner when a fix needs a decision that is the owner's.
 7. Stop when two rounds in a row each find a confirmed important finding of the same kind (the
    same gap in the same rule or code). The design is wrong, so more rounds will not fix it. Add
-   `- [ ] Do not merge yet: review loop stopped, same kind of finding twice` to "Needs Chris",
-   with the findings and a new design under it, and tell Chris.
+   `- [ ] Do not merge yet: review loop stopped, same kind of finding twice` to "Needs the owner",
+   with the findings and a new design under it, and tell the owner.
 8. Open one issue for each older bug the review finds. Do not fix it in this pull request.
 
 ## After a merge
@@ -136,8 +136,8 @@ blocks cleanup and local updates. Cairn records the result per target under
 `.git/harness/post-merge/` in the shared Git directory. The merge checker pauses
 automated merges into that target across worktrees in this clone.
 
-Tell Chris what failed. Restore the runner if a check could not run. If the merged
-code broke, have Chris land a repair on the target. If the target moved, check
+Tell the owner what failed. Restore the runner if a check could not run. If the merged
+code broke, have the owner land a repair on the target. If the target moved, check
 the new tip. In each case rerun the command above with the **original merge SHA**.
 A pass on the current target clears the pause.
 
@@ -151,19 +151,19 @@ confirming that run has stopped, remove that lock and repeat the handoff.
 Keep the JSON report so the original merge still determines which checks run.
 
 If the original settings themselves cannot run, keep the pause in place. Only
-Chris can approve replacement checks. Have Chris land the corrected
+the owner can approve replacement checks. Have the owner land the corrected
 settings and verify a subsequent merge against them in a separate clone. After
-confirming that pass on the current target, Chris can archive the affected
+confirming that pass on the current target, the owner can archive the affected
 target's JSON report outside the shared directory and repeat that handoff here
 with the subsequent merge ID. Keep both reports and the original task until the
 new check passes here too.
 
 ### Update only on request
 
-Only when Chris asks and no other session is changing the primary checkout,
+Only when the owner asks and no other session is changing the primary checkout,
 repeat the command with `--update`. After verification it can fast-forward a clean
 primary checkout already on the target, moving it directly to the verified commit.
-If refused, review the branch, `git status` and unpublished commits with Chris.
+If refused, review the branch, `git status` and unpublished commits with the owner.
 Never automatically switch branches, stash, reset or discard local work. A failed
 write can leave partial changes. Inspect status and permissions before retrying.
 
@@ -184,4 +184,4 @@ Push the tag to start `verify.yml`. If verification fails, fix the problem and r
 
 ## Paid reviews
 
-Never approve a paid review or spend credits on one. Ask Chris.
+Never approve a paid review or spend credits on one. Ask the owner.

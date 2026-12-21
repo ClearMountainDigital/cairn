@@ -30,15 +30,15 @@ Screen change:
 
 **Expected result:**
 
-## Needs Chris
+## Needs the owner
 
-<!-- Write "None" or name the head commit and list decisions for Chris.
+<!-- Write "None" or name the head commit and list decisions for the owner.
 For commit: <head commit>
 - [ ] Check on a phone
   1. Open …
-- [ ] Chris merges: <why>
+- [ ] the owner merges: <why>
 - [ ] Read and approve: <required for High risk, explain why>
-Only Chris ticks boxes on GitHub. -->
+Only the owner ticks boxes on GitHub. -->
 
 ## Risk & Rollback
 

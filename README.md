@@ -24,8 +24,8 @@ ask the agent to do.
 - **Test the fix.** Run the checks you chose for your project.
 - **Show the result.** Open a pull request (a proposal to add the change) with a
   before-and-after summary, test results and screenshots of the fix.
-- **Flag decisions for you.** Put anything that needs your attention on a checklist
-  with your name. Ask again if the code changes after you approve it.
+- **Flag decisions for you.** Put anything that needs your attention on the owner's
+  checklist. Ask again if the code changes after you approve it.
 
 Cairn can stop an agent from merging while a checklist item is still open. You get a
 record of the fix without digging through a chat to find out what happened. [See the checkout example](#what-you-see-in-review).
@@ -56,6 +56,8 @@ node cairn/setup.mjs --target ./my-project
 
 Setup asks for the project name, owner, [branching flow](#choose-a-branching-flow)
 and default branch. It detects Node.js, Python, Go and Rust projects and suggests checks.
+The approval checklist defaults to **Needs the owner**. Choose a role or name
+with `--owner` if you want a different label in project files.
 
 1. **Check the commands** in `harness.config.json`. Compare both `gate.pr` and `gate.release`
    with the tests and build commands you use for each language in your project.
@@ -88,13 +90,13 @@ Here’s what the agent might write about the checkout fix.
 > **Proof:** The browser test failed on the old layout and passed on the new one.
 > Desktop and phone screenshots are attached.
 >
-> **Needs Alex**
+> **Needs the owner**
 >
 > For commit: a3c8e12
 >
 > - [ ] Check that you can reach the button on your phone with the keyboard open.
 
-Alex is the project owner in this example. The agent must wait for Alex to check the box.
+The agent must wait for the project owner to check the box.
 If the agent pushes another commit, the earlier approval no longer covers the change.
 
 See the [full pull request template](template/.github/PULL_REQUEST_TEMPLATE.md)

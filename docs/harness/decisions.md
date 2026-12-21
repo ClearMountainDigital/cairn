@@ -1,8 +1,7 @@
 # Decisions
 
-Chris's decisions about how work moves in Cairn. A rule that came from a decision cites
-it here, with the date and Chris's words. An agent never adds a line here on its own: only
-when Chris decides.
+Record decisions about how work moves in Cairn only when the owner makes them.
+Include the date and the owner's words. Link each rule to the decision behind it.
 
 | Date | Decision | Words |
 | --- | --- | --- |

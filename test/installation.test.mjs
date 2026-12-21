@@ -40,6 +40,38 @@ function project() {
 const menu = ".github/ISSUE_TEMPLATE";
 const forms = ["bug", "improvement", "engineering", "parent"].map(name => menu + "/" + name + ".yml");
 
+test("owner labels 1. Fresh installs keep the Git author's name out of project rules and skills", () => {
+  for (const flow of ["trunk", "release"]) {
+    const dir = project();
+    git(dir, "config", "user.name", "LocalAuthor Example");
+    const preview = install(dir, "--flow", flow, "--dry-run");
+    assert.doesNotMatch(preview.stdout, /LocalAuthor/);
+    assert.ok(!existsSync(join(dir, config)));
+    install(dir, "--flow", flow);
+    const settings = JSON.parse(read(dir, config));
+    assert.equal(settings.owner, "the owner");
+    // Include project-owned files and both clients. Claude's skills can be directory links.
+    for (const path of git(dir, "ls-files", "--others", "-z").split("\0").filter(Boolean)) {
+      const file = lstatSync(join(dir, path)).isSymbolicLink() ? path + "/SKILL.md" : path;
+      assert.doesNotMatch(read(dir, file), /LocalAuthor/, file);
+    }
+    assert.match(read(dir, ".github/PULL_REQUEST_TEMPLATE.md"), /^## Needs the owner$/m);
+    assert.match(read(dir, "AGENTS.md"), /Only the owner ticks/);
+    assert.match(read(dir, "docs/harness/pull-requests.md"), /Needs the owner/);
+    install(dir, "--update", "--owner", "Release lead");
+    install(dir, "--update");
+    assert.equal(JSON.parse(read(dir, config)).owner, "Release lead");
+    assert.match(read(dir, ".github/PULL_REQUEST_TEMPLATE.md"), /^## Needs Release lead$/m);
+    assert.match(read(dir, "AGENTS.md"), /Only Release lead ticks/);
+  }
+});
+
+test("owner labels 2. Cairn's public checkout uses the same role as a fresh install", () => {
+  assert.equal(JSON.parse(read(root, config)).owner, "the owner");
+  assert.match(read(root, ".github/PULL_REQUEST_TEMPLATE.md"), /^## Needs the owner$/m);
+  assert.match(read(root, "AGENTS.md"), /^## Talking to the owner$/m);
+});
+
 test("setup previews and installs the issue forms together and updates unchanged copies", () => {
   const dir = project();
   const preview = install(dir, "--dry-run");

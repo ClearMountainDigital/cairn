@@ -2,7 +2,7 @@
 
 This folder describes how work moves through Cairn: how branches are named, what is checked
 before a pull request, who merges, and how agents are kept to the rules. It is installed by
-Cairn (v3.3.0). The settings are in `harness.config.json`.
+Cairn (v3.3.1). The settings are in `harness.config.json`.
 
 | Page | Covers |
 | --- | --- |
@@ -14,9 +14,9 @@ Cairn (v3.3.0). The settings are in `harness.config.json`.
 | [change-reviewer.md](change-reviewer.md) | Review steps and project invariants |
 | [testing.md](testing.md) | The test rule, the seven codes, end-goal tests |
 | [hooks.md](hooks.md) | Git hooks and agent hooks |
-| [writing.md](writing.md) | How to write for users and for Chris |
+| [writing.md](writing.md) | How to write for users and for the owner |
 | [lessons.md](lessons.md) | Incidents that shaped the rules |
-| [decisions.md](decisions.md) | Chris's decisions about these rules |
+| [decisions.md](decisions.md) | the owner's decisions about these rules |
 
 ## Commands
 
@@ -46,4 +46,4 @@ Cairn (v3.3.0). The settings are in `harness.config.json`.
 | No bulk snapshot updates, no `--no-verify`, no direct push | the agent hook |
 | Test changes are declared | the `TEST-CHANGE:` rule; the `test-steward` reviewer |
 | The project's invariants | the shared [review instructions](change-reviewer.md) |
-| Everything | the code review, and Chris |
+| Everything | the code review, and the owner |

@@ -321,7 +321,7 @@ test("the GitHub format job checks target policy, test declarations and the curr
   const valid = check(pr.body);
   assert.equal(valid.status, 0, valid.stderr);
   assert.match(check(pr.body.replace("Fixes #12", "None")).stderr, /Issues/);
-  assert.match(check(pr.body.replace("Needs Alex", "Needs Chris")).stderr, /Needs Alex/);
+  assert.match(check(pr.body.replace("Needs Alex", "Needs the owner")).stderr, /Needs Alex/);
   assert.match(check(pr.body.replace("right.test.mjs", "other.test.mjs")).stderr, /right.test.mjs/);
   assert.match(check(pr.body.replace("passed on " + pr.headRefOid, "passed on " + base)).stderr, /Gate/);
   assert.match(check(pr.body.replace("clean on " + pr.headRefOid, "clean on " + base)).stderr, /Review/);

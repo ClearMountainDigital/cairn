@@ -1,6 +1,6 @@
 {
   "name": "cairn",
-  "version": "3.3.0",
+  "version": "3.3.1",
   "description": "Rules, gates, hooks and skills for agent-driven development, for Claude Code and Codex.",
   "type": "module",
   "private": true,

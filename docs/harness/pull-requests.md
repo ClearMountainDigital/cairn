@@ -1,8 +1,8 @@
 # Pull requests
 
-Every pull request uses one format. Agents write and merge most pull requests, so Chris
+Every pull request uses one format. Agents write and merge most pull requests, so the owner
 often reads one after it merged. The pull request is the record of the work: what the user sees
-now, the proof that it works, and what Chris must still check.
+now, the proof that it works, and what the owner must still check.
 
 The template is `.github/PULL_REQUEST_TEMPLATE.md`. The check is `scripts/harness/pr-check.mjs`.
 This page is the source of truth for both.
@@ -33,14 +33,14 @@ the next one.
 
 **What the hook cannot stop.** It reads one command's text. It cannot see a script written to a
 file and run in the next command. It guards against an agent that drifts from the process, not
-one set on getting around it. The code review and the "Needs Chris" list are the other two
+one set on getting around it. The code review and the "Needs the owner" list are the other two
 guards.
 
 ## The parts, in order
 
 Start with `<!-- harness-pr: 2 -->`. Keep all ten headings below in order. Use the template
 for the exact labels. If a checklist item does not apply, write "None" and explain why.
-Reserve checkboxes for decisions in Needs Chris.
+Reserve checkboxes for decisions in Needs the owner.
 
 To migrate an open version 1 PR, copy its evidence into the current template. Add the reason,
 change bullets and repeatable test steps. Move five checklist answers into Risk & Rollback.
@@ -50,7 +50,7 @@ issue relationship. Ask for fresh decisions if the commit changes.
 ### 1. Summary
 
 `**Before:**` what the user saw, and `**Now:**` what they see now. No file, function, table or
-package names. For tooling work, the "user" is whoever uses the tool: Chris or an agent.
+package names. For tooling work, the "user" is whoever uses the tool: the owner or an agent.
 
 ### 2. Motivation & Context
 
@@ -82,15 +82,15 @@ Finish with `**Expected result:**` and an observable outcome on the same line. F
 describe how to check the rendered page or follow the updated instructions. Record actual
 results separately in QA/QC.
 
-### 6. Needs Chris
+### 6. Needs the owner
 
 "None", or one line `For commit: <head commit>` and one checkbox per thing that waits for
-Chris, with numbered steps under it. Only four kinds of work go here:
+the owner, with numbered steps under it. Only four kinds of work go here:
 
-1. **Going to users.** A merge that puts work in front of users that is Chris's to make:
-   `- [ ] Chris merges: <why>`. An agent never merges a pull request with such a box,
+1. **Going to users.** A merge that puts work in front of users that is the owner's to make:
+   `- [ ] the owner merges: <why>`. An agent never merges a pull request with such a box,
    ticked or not.
-2. **Steps only Chris can do.** A check on their own device, a secret, a payment setting.
+2. **Steps only the owner can do.** A check on their own device, a secret, a payment setting.
 3. **Security and money.** Sign-in, who can see what, billing and payments. These are High risk.
 4. **A change to the rules.** Any file in `rulesFiles` (`harness.config.json`): the harness, its
    hooks and scripts, the agent rule files, this page. High risk.
@@ -112,7 +112,7 @@ approval on the current commit. A new commit needs a new approval, even for a ca
 Configure `highRiskPaths` for files that should always require a decision. The agent and
 reviewer must still recognise other changes to billing, access or sign-in.
 
-An optional `## For Chris to look at` section may follow, with plain points (never
+An optional `## For the owner to look at` section may follow, with plain points (never
 checkboxes) worth a look that do not stop the merge.
 
 ### 7. Risk & Rollback
@@ -172,8 +172,8 @@ from `git rev-parse HEAD` in the following lines after the checks and review pas
 **Review:** clean on <full SHA>
 ```
 
-If Chris will merge a release personally and accepts an outstanding failure, keep the
-`Chris merges:` box and use `failed on <full SHA>` for the affected Gate or Review line.
+If the owner will merge a release personally and accepts an outstanding failure, keep the
+`the owner merges:` box and use `failed on <full SHA>` for the affected Gate or Review line.
 Describe each failure and the owner's decision in QA/QC. An agent cannot merge this PR.
 
 If the only change since review was merging the target, you can write

@@ -32,11 +32,12 @@ node /path/to/cairn/setup.mjs --target /path/to/project
 It asks four questions (project name, owner, flow, default branch). To answer them up front:
 
 ```bash
-node /path/to/cairn/setup.mjs --target /path/to/project --owner Chris --flow release --yes
+node /path/to/cairn/setup.mjs --target /path/to/project --owner "the release lead" --flow release --yes
 ```
 
 | Option | Meaning |
 | --- | --- |
+| `--owner <label>` | Role or name used in rules, skills and PR checklists. New projects default to `the owner`. Upgrades keep the configured label. |
 | `--agents claude,codex` | Which agents to set up. Default: both. |
 | `--flow release\|trunk` | Release branch per week, or straight to the default branch. |
 | `--python-version 3.9` | Python version in a new Verify workflow. Default is 3.12. |
@@ -49,6 +50,23 @@ node /path/to/cairn/setup.mjs --target /path/to/project --owner Chris --flow rel
 | `--no-git-hooks` | Leave Git hook registration alone in setup and new worktrees. |
 | `--git-hooks` | Enable registration again where there is no existing hook setup. |
 | `--package-scripts` | Add missing package scripts again after opting out. |
+
+### Choose a public owner label
+
+Setup leaves your Git identity out of generated project files. Use a role for
+public repositories. To change an existing label, preview
+`node /path/to/cairn/setup.mjs --update --owner "the owner" --dry-run` in the project.
+Review the changes, then repeat without `--dry-run`. Check project-owned text such
+as the project facts in `AGENTS.md` and earlier decision records separately.
+If setup copied skills because it could not create links, also check
+`.claude/skills/` for the previous label. Updates leave those copies in place.
+
+The target branch determines the required PR heading until the change merges.
+Use its current heading for the change itself. After it lands, refresh open PRs
+against the updated template. The label does not grant permissions or change
+`ownerGitHubLogin`.
+
+### Review detected checks
 
 Setup combines checks for every detected stack at the repository root. These can include
 Node scripts such as `check`, `test` and `test:browser`, Python pytest or unittest, Go vet

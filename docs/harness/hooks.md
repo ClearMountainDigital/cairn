@@ -87,4 +87,4 @@ Codex worktree, or one made by hand, run `node scripts/harness/worktree-setup.mj
 ## Bypassing
 
 Never edit a hook, a check or `harness.config.json` to make your own change pass. A change to
-any of them is High risk and needs Chris's `Read and approve`.
+any of them is High risk and needs the owner's `Read and approve`.
