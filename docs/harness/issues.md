@@ -3,7 +3,8 @@
 Use this guide for Cairn with GitHub, another tracker or a local task list.
 Follow the project's existing rules for who can approve work. Without a separate
 triage policy, the owner chooses priority and decides when a ticket is Ready.
-Cairn checks the PR's issue references offline. It never moves a ticket or grants approval.
+Cairn checks the PR's issue references offline. Only the optional
+[project tracker](tracker.md) can update a board field on request. It never grants approval.
 
 ## Intake
 

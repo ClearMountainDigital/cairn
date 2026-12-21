@@ -12,6 +12,8 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { carryReview, changedPaths, evidenceProblems, mergeEvidence, targetConfig } from "./pr-evidence.mjs";
 import { git, isRulesFile, loadConfig, matchesAny, repoRoot, currentBranch, targetFor } from "./lib.mjs";
+import { visibleText, sections, issueLinks } from "./pr-body.mjs";
+export { visibleText, parseIssues } from "./pr-body.mjs";
 
 const FORMAT_LINE = "<!-- harness-pr: 2 -->";
 const TEST_CODES = ["S-EXPECTED", "SELECTOR-DRIFT", "COUNTER-STANDARD", "BEHAVIOUR-CHANGED", "FIXTURE-DRIFT", "OWNER-DECISION", "REGRESSION"];
@@ -26,30 +28,6 @@ const NEVER_NONE = new Set(["Requirements and proof", "Undo"]);
 
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Removes comments, fenced code and inline code, so samples are not read as the body. */
-export function visibleText(body, inline = "") {
-  return body
-    .replace(/\r\n?/g, "\n")
-    .replace(/`([a-f0-9]{7,40})`/g, "$1")
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/^(```|~~~)[\s\S]*?^\1[^\n]*$/gm, "")
-    .replace(/`[^`\n]*`/g, inline);
-}
-
-/** Splits a body into its ## sections, in order. */
-function sections(text) {
-  const out = [];
-  let current = null;
-  for (const line of text.split("\n")) {
-    const heading = /^## (.+?)\s*$/.exec(line);
-    if (heading) {
-      current = { title: heading[1], lines: [] };
-      out.push(current);
-    } else if (current) current.lines.push(line);
-  }
-  return out.map((s) => ({ title: s.title, text: s.lines.join("\n").trim() }));
-}
-
 /** The checkboxes in a piece of text: { ticked, label }. */
 export function boxes(text) {
   return [...text.matchAll(/^\s*[-*] \[( |x|X)\] +(.+)$/gm)].map((m) => ({ ticked: m[1] !== " ", label: m[2].replace(/[*_`]/g, "").trim() }));
@@ -63,29 +41,6 @@ export function riskLevel(answer) {
   if (words.includes("medium")) return "Medium";
   if (words.includes("low")) return "Low";
   return null;
-}
-
-/** Parse a complete Issues answer. Never return a partial set of issue numbers. */
-export function parseIssues(answer) {
-  if (typeof answer !== "string" || /[\r\n]/.test(answer)) return null;
-  const reason = /^None \(([^()]+)\)$/.exec(answer)?.[1].trim();
-  if (reason) {
-    const placeholder = /^(?:why|reason|tbd|todo|none|n\/a|<[^>]+>)$/i;
-    if (!/\p{L}/u.test(reason) || placeholder.test(reason) || /#\d+|\/issues\/\d+|https?:\/\//i.test(reason)) return null;
-    return { fixes: [], partOf: [], reason };
-  }
-  const issues = { fixes: [], partOf: [], reason: null };
-  const seen = new Set();
-  for (const item of answer.split(",")) {
-    const match = /^(Fixes|Part of) #([1-9]\d*)$/.exec(item.trim());
-    if (!match) return null;
-    const number = Number(match[2]);
-    if (!Number.isSafeInteger(number) || seen.has(number)) return null;
-    seen.add(number);
-    if (match[1] === "Fixes") issues.fixes.push(number);
-    else issues.partOf.push(number);
-  }
-  return issues;
 }
 
 /**
@@ -204,18 +159,11 @@ export function checkBody(body, { owner, mode = "open", changedTests = [] }) {
   if (gate.length !== 1 || (!info.gate && !reportedFailure(gate[0]))) add("Technical details needs one **Gate:** passed on <full SHA> line.");
   if (review.length !== 1 || (!info.review && !reportedFailure(review[0]))) add("Technical details needs one **Review:** clean on <full SHA> or carried from <full SHA> line.");
 
-  // Exempt exactly the Issues row we read in Checklist. A second row or hidden
-  // text on that line would make the visible answer ambiguous.
-  const issueRow = /^[ \t]*- \*\*Issues:\*\*[ \t]*(.*)$/gm;
-  const rows = [...body.matchAll(issueRow)];
-  const continued = /^- \*\*Issues:\*\*.*\n\s*(?!- \*\*)\S/m.test(get("Checklist"));
-  info.issues = rows.length === 1 && rows[0][1].trim() === answers.Issues && !continued
-    ? parseIssues(answers.Issues) : null;
+  const { issues, closing } = issueLinks(body, get("Checklist"));
+  info.issues = issues;
   if (!info.issues) {
     add('Checklist: use one Issues line. List each issue once, e.g. "Fixes #12, Part of #34", or explain the omission, e.g. "None (editorial correction without a ticket)".');
   }
-  const withoutIssues = body.replace(issueRow, "");
-  const closing = /\b(close[sd]?|fix(?:e[sd])?|resolve[sd]?)(?:[ \t]*:)?\s+(?:(?:[\w.-]+\/[\w.-]+)?#|https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/)\d+/i.exec(withoutIssues);
   if (closing) add(`"${closing[0]}" outside the Issues line would close that issue. Write "follow-up #<n>" or move it to Issues.`);
 
   // A filename in the summary or Tests line is not an explanation of a change.

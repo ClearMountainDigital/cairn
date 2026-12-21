@@ -2,11 +2,12 @@
 
 This folder describes how work moves through Cairn: how branches are named, what is checked
 before a pull request, who merges, and how agents are kept to the rules. It is installed by
-Cairn (v3.3.1). The settings are in `harness.config.json`.
+Cairn (v3.4.0). The settings are in `harness.config.json`.
 
 | Page | Covers |
 | --- | --- |
 | [issues.md](issues.md) | Intake, parent issues, blockers, readiness and proof |
+| [tracker.md](tracker.md) | Optional GitHub project preview, progress updates and weekly report |
 | [branch-naming.md](branch-naming.md) | Branch and worktree names |
 | [checks.md](checks.md) | Preview checks, select components and verify that tests ran |
 | [releases.md](releases.md) | The flow, the two gates, CI, who merges, the review loop, hotfixes |
@@ -23,6 +24,7 @@ Cairn (v3.3.1). The settings are in `harness.config.json`.
 | Command | What it does |
 | --- | --- |
 | `node scripts/harness/target-branch.mjs` | Prints the branch new work merges into |
+| `node scripts/harness/tracker.mjs preview` | Shows proposed board changes and the evidence for each one without writing |
 | `node scripts/harness/check-branch-name.mjs [name]` | Checks a branch name |
 | `node scripts/harness/gate.mjs pr --catch-up` | The PR gate |
 | `node scripts/harness/gate.mjs release` | The release gate |
