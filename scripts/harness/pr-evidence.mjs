@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULTS, fetchTargets, git, gitCommonDir, targetFor } from "./lib.mjs";
+import { requireVerifiedTarget } from "./post-merge-state.mjs";
 
 const FULL_SHA = /^[0-9a-f]{40}$/;
 const TEST_FILES = "(^|/)(__tests__|tests?|e2e|spec)/|\\.(test|spec)\\.[a-z0-9]+$|_test\\.(go|py)$|(^|/)test_[^/]*\\.py$";
@@ -50,6 +51,7 @@ export function mergeEvidence(pr) {
   if (!fetchTargets(config)) throw new Error("Could not refresh origin. Verify the target before merging.");
   const expectedTarget = targetFor(pr.headRefName, config);
   if (pr.baseRefName !== expectedTarget) throw new Error("Expected target " + expectedTarget + ", found " + pr.baseRefName + ".");
+  requireVerifiedTarget(expectedTarget);
   const base = git(["rev-parse", "--verify", "refs/remotes/origin/" + expectedTarget + "^{commit}"]);
   const head = pr.headRefOid;
   if (!base || base !== pr.baseRefOid) throw new Error("The GitHub base differs from the refreshed target. Check the PR and retry.");

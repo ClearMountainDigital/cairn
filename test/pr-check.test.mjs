@@ -130,7 +130,7 @@ test("a named owner must approve the current revision when a checklist requires 
   }
 });
 
-function fixture(t) {
+function fixture(t, { verify = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "cairn-pr-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const app = join(dir, "app");
@@ -142,12 +142,15 @@ function fixture(t) {
   git("init", "--bare", "-q", join(dir, "origin.git"));
   git("remote", "add", "origin", join(dir, "origin.git"));
   cpSync("template/scripts", join(app, "scripts"), { recursive: true });
-  writeFileSync(join(app, "harness.config.json"), JSON.stringify({ owner, highRiskPaths: ["^prices[.]csv$"], gate: { pr: [{ name: "check", run: "node -e 0" }] } }));
+  const ready = join(dir, "ready");
+  const postMerge = verify ? [{ name: "runner", run: `test -f "${ready}" || exit 75` }] : undefined;
+  writeFileSync(join(app, "harness.config.json"), JSON.stringify({ owner, highRiskPaths: ["^prices[.]csv$"], gate: { pr: [{ name: "check", run: "node -e 0" }], postMerge } }));
   writeFileSync(join(app, "prices.csv"), "price");
   writeFileSync(join(app, "left.test.mjs"), "old");
   writeFileSync(join(app, "right.test.mjs"), "old");
   git("add", ".");
   git("commit", "-qm", "base");
+  if (verify) git("commit", "--allow-empty", "-qm", "owner merge");
   const baseRefOid = git("rev-parse", "HEAD");
   git("push", "-q", "origin", "main");
   git("switch", "-qc", "fix/check-total");
@@ -174,8 +177,47 @@ function fixture(t) {
     });
   };
   const gate = () => execFileSync(process.execPath, ["scripts/harness/gate.mjs", "pr"], { cwd: app, encoding: "utf8" });
-  return { git, app, check, gate, pr, block };
+  return { git, app, check, gate, pr, block, ready };
 }
+
+test("a post-merge pause follows the target across linked worktrees until a successful retry", t => {
+  const { git, app, gate, check, pr, ready } = fixture(t, { verify: true });
+  const sibling = join(app, "..", "sibling");
+  const release = "release/2026-12-23";
+  git("push", "-q", "origin", "main:refs/heads/" + release);
+  git("worktree", "add", "-q", "--detach", sibling, pr.baseRefOid);
+  const handoff = target => spawnSync(process.execPath, ["scripts/harness/handoff.mjs", target, pr.baseRefOid],
+    { cwd: sibling, encoding: "utf8" });
+  gate();
+  assert.equal(handoff(release).status, 1);
+  assert.equal(check().status, 0);
+  assert.equal(handoff("main").status, 1);
+  gate();
+  const paused = check();
+  assert.notEqual(paused.status, 0);
+  assert.match(paused.stderr, /paused.*main/i);
+  assert.ok(paused.stderr.includes(pr.baseRefOid));
+  writeFileSync(ready, "");
+  assert.equal(handoff("main").status, 0);
+  const retried = check();
+  assert.equal(retried.status, 0, retried.stderr);
+});
+
+test("the merge hook rejects branch deletion before the handoff", t => {
+  const { app, gate, check, pr } = fixture(t);
+  gate();
+  assert.equal(check().status, 0);
+  const dir = join(app, "..");
+  for (const flag of ["--delete-branch", "-d"]) {
+    const command = `gh pr merge 1 --merge --match-head-commit ${pr.headRefOid} ${flag}`;
+    const result = spawnSync(process.execPath, ["scripts/harness/hooks/guard-bash.mjs"], {
+      cwd: app, encoding: "utf8", env: { ...process.env, PATH: dir + ":" + process.env.PATH, PR_DATA: join(dir, "pr.json") },
+      input: JSON.stringify({ tool_name: "Bash", tool_input: { command }, cwd: app }),
+    });
+    assert.equal(result.status, 2, result.stderr);
+    assert.match(result.stderr, /not allowed|handoff/i);
+  }
+});
 
 test("the documented merge command checks gate evidence and changed and deleted tests", (t) => {
   const { check, gate, pr } = fixture(t);

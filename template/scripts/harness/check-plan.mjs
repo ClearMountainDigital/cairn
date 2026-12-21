@@ -7,6 +7,16 @@ const documentation = /^(?:docs\/.*\.(?:mdx?|rst|txt)|[^/]+\.(?:mdx?|rst))$/i;
 const quote = s => "'" + s.replaceAll("'", "'\\''") + "'";
 const sample = paths => paths.slice(0, 3).join(", ") + (paths.length > 3 ? ` (+${paths.length - 3} more)` : "");
 
+/** Keep upgrades and setup previews consistent without rewriting a project's commands. */
+export function postMergeSteps(gate, parent) {
+  if ("postMerge" in gate) return gate.postMerge;
+  for (const phase of ["pr", "release", "prePush"]) {
+    const steps = gate[phase]?.filter(step => step.name === "typecheck");
+    if (steps?.length) return steps;
+  }
+  return [{ name: "whitespace only (no postMerge or typecheck configured)", run: `git diff --check ${parent} HEAD --` }];
+}
+
 function validateRoot(path) {
   if (path !== "." && (typeof path !== "string" || path.includes("\\") ||
       path.split("/").some(part => ["", ".", ".."].includes(part)))) {
@@ -22,7 +32,7 @@ export function inspectProject(config, paths, baseline) {
     throw new Error("Use a directory map for checkSelection.components.");
   }
   const roots = new Map(Object.entries(components));
-  for (const phase of ["pr", "release", "prePush", "preCommit"]) {
+  for (const phase of ["pr", "release", "prePush", "preCommit", "postMerge"]) {
     for (const step of config.gate[phase] ?? []) {
       if (step.component !== undefined && !roots.has(step.component)) roots.set(step.component, {});
       if (step.capability !== undefined && !capabilities.includes(step.capability)) {
