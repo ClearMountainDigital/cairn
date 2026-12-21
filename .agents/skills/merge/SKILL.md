@@ -61,27 +61,38 @@ the check. On success, merge immediately with the same full head ID in one comma
 gh pr merge <n> --merge --match-head-commit <sha>
 ```
 
-## 4. Report publication and the primary checkout
+## 4. Verify the merged result before cleanup
 
-Also do this when the owner merged on GitHub. Use the PR base branch and the full merge
-commit from GitHub. Confirm the state is MERGED.
+Never add `--delete-branch` or `-d` to the merge command. Even when the owner merged on
+GitHub, check the result before deleting anything.
 
 ```bash
 gh pr view <n> --json state,baseRefName,mergeCommit
+```
+
+Wait for `MERGED`. Use `baseRefName` as the target and the full `mergeCommit.oid` as the
+merge SHA. Keep this ID for retries.
+
+```bash
 node scripts/harness/handoff.mjs <target> <merge-sha>
 ```
 
-Tell the owner in plain language whether the change reached the remote branch, whether
-their local copy is current and what to do next. Include the checkout path, branch and
-remote target. Keep the commit IDs as supporting evidence. If verification fails, stop before
-cleanup. Leave the primary checkout alone unless the owner requests an update. Follow
-"After a merge" in `docs/harness/releases.md` for that step.
+Report three results to the owner. Did the merge reach the remote target? Which checks
+ran on its latest commit and what passed? Is the primary checkout current? Include
+the commit IDs, checkout path, branch and next step.
+
+Stop on a failed or unverified result or any nonzero exit. Keep the task branch and
+worktree. Follow [After a merge](../../../docs/harness/releases.md#after-a-merge)
+to recover or to update the primary checkout if the owner explicitly asks.
 
 ## 5. Clean up
 
-1. `git rev-list --count origin/<target>..<branch>` prints `0`.
-2. Delete the remote branch if it still exists: `git push origin --delete <branch>`.
-3. Leave the worktree. From the main checkout: `git worktree remove <path>`, then
-   `git branch -D <branch>`. Never delete the default branch or a `release/` branch.
-4. Type-check the target's new tip when the project has a type check: a clean merge can still
-   break the build.
+Only after step 4 passes, clean up this task alone. Never delete the default branch or a
+`release/` branch. Leave all other worktrees intact.
+
+1. Confirm `git status --porcelain --untracked-files=all` is empty in the task worktree
+   and `git rev-list --count origin/<target>..<branch>` prints `0`. Otherwise stop.
+2. If the remote branch still points to the reviewed head, delete it with
+   `git push origin --delete <branch>`. Stop if it moved.
+3. Leave the worktree. From the main checkout, run `git worktree remove <path>`, then
+   `git branch -D <branch>` only if removal succeeded.

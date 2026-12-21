@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /** Verify publication from any worktree, then inspect the primary checkout. */
 import { checkoutChanges, git, gitCommonDir, mainCheckout } from "./lib.mjs";
+import { verifyMerge } from "./post-merge.mjs";
 
-function handoff(target, commit, option, ...extra) {
+async function handoff(target, commit, option, ...extra) {
   if (!target || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(commit) ||
       (option !== undefined && option !== "--update") || extra.length ||
       git(["check-ref-format", `refs/heads/${target}`]) === null) {
@@ -10,12 +11,7 @@ function handoff(target, commit, option, ...extra) {
   }
   const remote = `origin/${target}`;
   const ref = `refs/remotes/${remote}`;
-  git(["fetch", "--no-tags", "--no-write-fetch-head", "origin", `+refs/heads/${target}:${ref}`], { allowFail: false });
-  const tip = git(["rev-parse", "--verify", `${ref}^{commit}`], { allowFail: false });
-  if (git(["merge-base", "--is-ancestor", commit, tip]) === null) {
-    throw new Error(`Cannot verify ${commit} on ${remote}. Check the merge commit and target before cleanup.`);
-  }
-  console.log(`Published: ${commit} on ${remote} (tip ${tip}).`);
+  const tip = await verifyMerge(target, commit.toLowerCase());
 
   const cwd = mainCheckout();
   if (git(["rev-parse", "--show-toplevel"], { cwd }) !== cwd || gitCommonDir(cwd) !== gitCommonDir()) {
@@ -41,8 +37,9 @@ function handoff(target, commit, option, ...extra) {
   }
   if (head === tip) return console.log(`${label}: current.`);
   if (!option) return console.log(`${label}: clean but behind. Run again with --update to fast-forward.`);
-  if (run("rev-parse", "HEAD") !== head || run("branch", "--show-current") !== branch) {
-    throw new Error(`Primary checkout changed during inspection. Check ${cwd} before retrying.`);
+  if (run("rev-parse", "HEAD") !== head || run("branch", "--show-current") !== branch ||
+      run("rev-parse", "--verify", ref) !== tip || checkoutChanges(cwd, { allowFail: false })) {
+    throw new Error(`Primary checkout or target changed during inspection. Check ${cwd} before retrying.`);
   }
   try {
     run("merge", "--ff-only", "--no-autostash", "--no-overwrite-ignore", tip);
@@ -56,7 +53,7 @@ function handoff(target, commit, option, ...extra) {
 }
 
 try {
-  handoff(...process.argv.slice(2));
+  await handoff(...process.argv.slice(2));
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

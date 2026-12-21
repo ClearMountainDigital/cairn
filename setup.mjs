@@ -32,7 +32,7 @@ import { fileURLToPath } from "node:url";
 import { describeChecks, detect } from "./lib/detect.mjs";
 import { distributionIdentity } from "./lib/distribution.mjs";
 import { git, installedAgents, planInstallation, readSettings } from "./lib/installation-plan.mjs";
-import { inspectProject } from "./template/scripts/harness/check-plan.mjs";
+import { inspectProject, postMergeSteps } from "./template/scripts/harness/check-plan.mjs";
 import { checkoutFiles } from "./template/scripts/harness/lib.mjs";
 
 export { render, mergeBlock, mergeHooks } from "./lib/installation-plan.mjs";
@@ -178,6 +178,7 @@ async function main() {
     identity: { harnessVersion: VERSION, harnessRevision: REVISION },
   });
   const project = gitRoot && inspectProject(plan.config, checkoutFiles(targetDir));
+  const postMerge = postMergeSteps(plan.config.gate, "<pre-merge-commit>");
   const report = plan.run({ dryRun: o.dryRun });
 
   const list = (title, items) => items.length && process.stdout.write(`\n${title}\n${items.map((i) => `  ${i}`).join("\n")}\n`);
@@ -185,6 +186,9 @@ async function main() {
   process.stdout.write(`Project ${a.name} · approvals by ${a.owner} · ${a.flow} flow · default branch ${a.defaultBranch} · agents ${[...a.agents].join(", ")} · stack ${detected.stack}\n`);
   process.stdout.write(`Git hooks: ${plan.hookSummary} · Add npm scripts: ${o.packageScripts ? "yes" : "no"}\n`);
   process.stdout.write(describeChecks(detected, plan.config.gate) + "\n");
+  if (Array.isArray(postMerge) && postMerge.length) {
+    list("Once these settings reach the target", postMerge.map(step => `postMerge  ${step.run} (${step.name})`));
+  } else console.warn("No post-merge check can run. Set gate.postMerge before merging.");
   if (project) list("Review components in docs/harness/checks.md", project.notes);
   list("Written:", report.written);
   list("Updated:", report.updated);

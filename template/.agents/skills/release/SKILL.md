@@ -76,7 +76,10 @@ before asking the owner to approve this exact candidate. Record each failure the
 
    Check `gh pr view <n> --json headRefOid,baseRefOid` against the same two IDs before asking
    the owner to merge with a merge commit. If either changed, stop and repeat the checks.
-2. Wait for **Publish release merge**. Continue when the tag points to the merge commit,
+2. After the owner merges, [verify the merged result](../../../docs/harness/releases.md#after-a-merge).
+   Stop and keep the gate worktree on any nonzero exit. Leave the primary checkout alone
+   unless the owner asks for an update.
+   Wait for **Publish release merge**. Continue when the tag points to the merge commit,
    **verify** passes there, and the GitHub Release is published. For a failure, see
    [Tags](../../../docs/harness/releases.md#tags).
 

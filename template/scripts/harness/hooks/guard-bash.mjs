@@ -78,8 +78,8 @@ const ALLOWED = {
   edit: ["--title", "-t", "--body-file", "-F", "--base", "-B", "--add-label", "--remove-label", "--add-assignee",
     "--remove-assignee", "--add-reviewer", "--remove-reviewer", "--add-project", "--remove-project", "--milestone",
     "-m", "--remove-milestone", "--repo", "-R"],
-  merge: ["--merge", "-m", "--squash", "-s", "--rebase", "-r", "--match-head-commit", "--disable-auto", "--delete-branch",
-    "-d", "--subject", "-t", "--body", "-b", "--body-file", "-F", "--author-email", "-A", "--repo", "-R"],
+  merge: ["--merge", "-m", "--squash", "-s", "--rebase", "-r", "--match-head-commit", "--disable-auto",
+    "--subject", "-t", "--body", "-b", "--body-file", "-F", "--author-email", "-A", "--repo", "-R"],
 };
 const TAKES_VALUE = new Set(["--base", "-B", "--head", "-H", "--title", "-t", "--body-file", "-F", "--label", "-l",
   "--assignee", "-a", "--reviewer", "-r", "--milestone", "-m", "--project", "-p", "--repo", "-R", "--add-label",
@@ -98,8 +98,9 @@ function readFlags(words, sub) {
       continue;
     }
     const [name, inline] = w.includes("=") ? [w.slice(0, w.indexOf("=")), w.slice(w.indexOf("=") + 1)] : [w, undefined];
-    // In a merge, -m/-r/-d are --merge/--rebase/--delete-branch and take no value.
-    const takes = TAKES_VALUE.has(name) && !(sub === "merge" && ["-m", "-r", "-d"].includes(name));
+    // In a merge, -m/-r are --merge/--rebase and take no value.
+    const takes = TAKES_VALUE.has(name) && !(sub === "merge" && ["-m", "-r"].includes(name));
+    if (sub === "merge" && ["--delete-branch", "-d"].includes(name)) return { error: "Keep the branch until the post-merge handoff passes." };
     if (!allowed.has(name)) return { error: `the flag ${name} is not allowed on gh pr ${sub}.` };
     if (takes && inline === undefined) flags.set(name, words[++i]);
     else flags.set(name, inline ?? true);
