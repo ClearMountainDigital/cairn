@@ -101,7 +101,10 @@ at least `staleDays` days (seven by default). It never accepts an apply argument
   completion evidence. A reopened issue starts a new cycle for merged work.
 - Cairn reads the [hybrid PR Issues line](pull-requests.md#9-checklist). Only
   `Fixes` can complete an issue. A partial PR can show work in progress. It cannot
-  complete the parent. Check warnings about invalid links before applying.
+  complete the parent. Check warnings before applying. If a PR has ambiguous
+  Markdown, such as an unfinished code block or a test path split by an example,
+  Cairn ignores its links even when the Issues line looks correct. The warning
+  points to the first line to fix. Correct the PR and preview again.
 - A completed change needs a published GitHub Release that contains each relevant
   merge. Drafts and prereleases do not count. An exact tag commit works directly.
   For other commits, fetch the history and tags into the checkout so Git can prove

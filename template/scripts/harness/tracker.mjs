@@ -57,9 +57,9 @@ function indexPulls(board, warnings) {
         typeof pr.isDraft !== "boolean" || typeof pr.body !== "string") throw new Error("Invalid or repeated pull request.");
     seen.add(pr.number);
     if (pr.body.trimStart().split(/\r?\n/, 1)[0].trimEnd() !== "<!-- harness-pr: 2 -->") continue;
-    const { issues, closing } = issueLinks(pr.body);
+    const { issues, closing, problem } = issueLinks(pr.body);
     if (!issues || closing) {
-      warnings.push(`Ignored PR #${pr.number}. Check the Issues line and closing references.`);
+      warnings.push(`Ignored PR #${pr.number}. ${problem ?? "Check the Issues line and closing references."}`);
       continue;
     }
     let release;

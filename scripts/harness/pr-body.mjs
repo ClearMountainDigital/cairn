@@ -1,33 +1,74 @@
-/** Removes comments, fenced code and inline code, so samples are not read as the body. */
-export function visibleText(body, inline = "") {
-  // In a code block, comments are literal. In a comment, fences are literal.
-  let fence = "", comment = false;
-  const visible = [];
-  for (const line of body.replace(/\r\n?/g, "\n").split("\n")) {
-    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
-    if (fence) {
-      if (marker && marker[1].startsWith(fence) && /^[ \t]*$/.test(marker[2])) fence = "";
-      continue;
+/** Read plain lines and a small set of explicit examples. Never splice evidence across a sample. */
+export function visibleText(body, inline = "", problems = []) {
+  let block;
+  const lines = body.replace(/\r\n?/g, "\n").split("\n");
+  const visible = lines.map((line, index) => {
+    const number = index + 1;
+    const reject = message => {
+      problems.push("Line " + number + ": " + message);
+      return "";
+    };
+    // Only a literal closing marker ends the current block. Read it before
+    // interpreting any comments, escapes or inline examples.
+    const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (block?.marker) {
+      if (fence && fence[1].startsWith(block.marker) && /^[ \t]*$/.test(fence[2])) block = undefined;
+      return "";
     }
-    if (!comment && marker && !(marker[1][0] === "`" && marker[2].includes("`"))) {
-      fence = marker[1];
-      continue;
+    if (block) {
+      const end = line.indexOf("-->");
+      if (end !== -1) {
+        block = undefined;
+        if (line.slice(end + 3).trim()) return reject("Put text after a comment on a new line.");
+      }
+      return "";
+    }
+    if (fence && !(fence[1][0] === "`" && fence[2].includes("`"))) {
+      block = { marker: fence[1], number };
+      return "";
     }
 
-    let start = 0, text = "";
-    while (start < line.length) {
-      const delimiter = comment ? "-->" : "<!--";
-      const index = line.indexOf(delimiter, start);
-      if (!comment) text += line.slice(start, index === -1 ? line.length : index);
-      if (index === -1) break;
-      comment = !comment;
-      start = index + delimiter.length;
+    // Inline examples must close on this line. Removing a comment must
+    // preserve the surrounding words, including owner-only decisions.
+    const tokens = /<!--|`+/g;
+    let text = "", start = 0, token;
+    while ((token = tokens.exec(line))) {
+      text += line.slice(start, token.index);
+      if (line[token.index - 1] === "\\") {
+        return reject("Put escaped backticks or comment markers in a fenced example.");
+      }
+      if (token[0] === "<!--") {
+        if (/^-?>/.test(line.slice(tokens.lastIndex))) return reject("Use a complete HTML comment or a fenced example.");
+        const end = line.indexOf("-->", tokens.lastIndex);
+        if (end === -1) {
+          if (!/^ {0,3}$/.test(line.slice(0, token.index))) return reject("Start a multiline HTML comment on its own line.");
+          block = { number };
+          return "";
+        }
+        start = tokens.lastIndex = end + 3;
+      } else {
+        const from = tokens.lastIndex;
+        let close;
+        do { close = tokens.exec(line); } while (close && close[0] !== token[0]);
+        if (!close) return reject("Close inline code with matching backticks on this line or use a fenced example.");
+        const value = line.slice(from, close.index);
+        text += /^[a-f0-9]{7,40}$/.test(value) ? value : inline;
+        start = tokens.lastIndex;
+      }
     }
-    visible.push(text);
+    return text + line.slice(start);
+  });
+  if (block) problems.push("Line " + block.number + ": Close the " + (block.marker ? "code fence" : "HTML comment") + " before the end of the pull request.");
+  // Never credit a header or path assembled from fragments around a sample.
+  for (const [index, text] of visible.entries()) {
+    if (!/^\s*TEST-CHANGE:/.test(text)) continue;
+    if (text !== lines[index]) problems.push("Line " + (index + 1) + ": Write the TEST-CHANGE header in plain text.");
+    if (visible[index + 1] !== lines[index + 1]) {
+      problems.push("Line " + (index + 2) + ": Write the exact test path in plain text.");
+      visible[index + 1] = "";
+    }
   }
-  return visible.join("\n")
-    .replace(/`([a-f0-9]{7,40})`/g, "$1")
-    .replace(/`[^`\n]*`/g, inline);
+  return visible.join("\n");
 }
 
 /** Splits a body into its ## sections, in order. */
@@ -70,7 +111,9 @@ export function parseIssues(answer) {
 /** Read the same visible, unambiguous Checklist relationship in the validator and tracker. */
 export function issueLinks(body, checklist) {
   if (checklist === undefined) {
-    const matches = sections(visibleText(body)).filter(s => s.title === "Checklist");
+    const problems = [];
+    const matches = sections(visibleText(body, "", problems)).filter(s => s.title === "Checklist");
+    if (problems.length) return { issues: null, problem: problems[0] };
     if (matches.length !== 1) return { issues: null };
     checklist = matches[0].text;
   }

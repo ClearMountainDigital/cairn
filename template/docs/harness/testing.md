@@ -7,6 +7,26 @@
 
 The danger is not a red test. It is the agent that makes red go away.
 
+## Additional test evidence
+
+The validator can read two more declarations when a project adopts stricter
+testing rules. Follow the rules on the target branch. Accepting a declaration
+does not authorize changing an expectation, removing a test or ignoring a failure.
+
+- `NEW-COVERAGE` describes a new case or file. Keep the existing checks intact.
+- `MAINTENANCE` describes a stronger check or independent setup for a passing
+  case in an existing file. Record the original result and show which mistake
+  the revised case catches. Keep the promised behaviour unchanged.
+
+Use the [case evidence format](pull-requests.md#10-technical-details). Neither
+code applies to a deleted file. Review the actual assertions and verify that
+each claimed result came from the named case. For a broken test, continue to
+use one of [the seven codes](#the-seven-codes) below.
+
+The validator checks whether the named file changed and how Git records
+the change. Reviewers check that the file contains the stated test, including
+when the project uses a custom test location.
+
 ## Test classes
 
 | Class | Example | Expected to break? | Who may change it |
@@ -20,7 +40,7 @@ The danger is not a red test. It is the agent that makes red go away.
 
 ## The seven codes
 
-Every test change carries one, in the pull request's technical details:
+For a failing test, name the reason in the pull request's technical details.
 
 ```
 TEST-CHANGE: S-EXPECTED

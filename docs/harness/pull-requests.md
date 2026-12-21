@@ -183,15 +183,39 @@ The Review line records the agent's report. A person still needs to judge the qu
 the review and whether the evidence proves the result.
 
 For every changed or deleted test, write a separate block in Technical details.
-Choose a [test code](testing.md#the-seven-codes). Put the exact repository path and an
+Choose a [test code](testing.md). Put the exact repository path and an
 explanation on separate indented lines. Use the old path for a renamed test.
 Write the block as plain text outside code fences and comments.
+Keep the header at the left margin. Put examples with escaped backticks or
+comment markers in a fenced code block. Close inline code on the same line.
+Start multiline HTML comments on a separate line and put any following text
+on a new line. If the checker cannot tell where an example ends, it reports
+the line to correct. A sample cannot supply part of a path or declaration.
 
 ```text
 TEST-CHANGE: BEHAVIOUR-CHANGED (#12)
   tests/total.test.js
   The expected amount now includes the delivery fee requested in issue #12.
 ```
+
+Projects adopting [additional test evidence](testing.md#additional-test-evidence)
+can use the following block for a new case. Keep the reason, case name, fault
+and observed result on separate indented lines. Repeat the block for each case.
+
+```text
+TEST-CHANGE: NEW-COVERAGE
+  tests/total.test.js
+  Check delivery on an empty cart.
+  Case: empty cart
+  Catches: Charging delivery without an order.
+  Proof: The empty cart returned zero, including delivery.
+```
+
+For `MAINTENANCE`, add an indented `Baseline:` line with the original result.
+Name an existing file changed by the pull request. Neither code can explain
+a deletion. The local check includes untracked additions in drafts. A GitHub
+check uses only the submitted commits. Existing declarations remain valid.
+Keep the current format until the primary checkout has the updated validator.
 
 ## The check
 

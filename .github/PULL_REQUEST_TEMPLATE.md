@@ -98,6 +98,10 @@ Only the owner ticks boxes on GitHub. -->
 <!-- Include a separate block for each changed or deleted test (docs/harness/testing.md).
 TEST-CHANGE: FIXTURE-DRIFT
   tests/example.test.js
-  Updated the fixture to match the new response. -->
+  Updated the fixture to match the new response.
+
+For NEW-COVERAGE and MAINTENANCE, follow docs/harness/testing.md.
+Add indented Case:, Catches: and Proof: lines after the reason.
+MAINTENANCE also needs Baseline:. Neither code covers a deleted file. -->
 
 </details>

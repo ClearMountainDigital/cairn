@@ -312,3 +312,58 @@ test("tracker 8. An indented or unfinished fenced example cannot supply a board 
   p.save(b);
   assert.deepEqual(p.track().items[0].review, [5], "A hidden fence cannot swallow a visible relationship");
 });
+
+test("tracker 9. An unclosed fence or comment after the checklist invalidates the issue link", t => {
+  const sample = (number, note) => {
+    const pr = pull(number, "Fixes #42");
+    return { ...pr, body: pr.body + note };
+  };
+  const p = project(t, [issue(42, ["approved"])], [
+    sample(1, "   ```md\nunfinished"), sample(2, "~~~\nunfinished"), sample(3, "<!-- unfinished"),
+  ]);
+  p.configure();
+  const result = p.track();
+  assert.deepEqual(result.items[0].review, [], "A malformed pull request moved the issue to review");
+  assert.equal(result.items[0].proposed, "Cleared");
+  // The five lines through Technical details precede the unfinished example.
+  assert.match(result.warnings.join("\n"), /Ignored PR #1\. Line 6: Close the code fence/);
+  assert.match(result.warnings.join("\n"), /Ignored PR #3\. Line 6: Close the HTML comment/);
+  const b = p.board();
+  b.pulls.push(sample(4, "   ```md\nexample\n   ```"), sample(5, "<!-- example -->"), sample(6, "`<!--`"));
+  p.save(b);
+  assert.deepEqual(p.track().items[0].review, [4, 5, 6]);
+  assert.deepEqual(p.board().writes, []);
+});
+
+test("tracker 10. Reject ambiguous Markdown but keep a checklist after an inline example", t => {
+  const hidden = pull(1, "Fixes #42");
+  hidden.body = hidden.body.replace("## Checklist", "Sample \\`<!--\\`\n## Checklist") + "-->";
+  const visible = pull(2, "Fixes #42");
+  visible.body = visible.body.replace("## Checklist", "Sample `<!--`\n## Checklist");
+  const truncated = pull(3, "Fixes #42");
+  truncated.body += "<!-->\nTEST-CHANGE: REGRESSION\n-->";
+  const misplaced = pull(4, "Fixes #42");
+  misplaced.body += "<!-- note -->TEST-CHANGE: REGRESSION";
+  const p = project(t, [issue(42, ["approved"])], [hidden, visible, truncated, misplaced]);
+  p.configure();
+  assert.deepEqual(p.track().items[0].review, [2]);
+  assert.deepEqual(p.board().writes, []);
+});
+
+test("tracker 11. A pull request with examples inside a test header or path cannot move an issue to review", t => {
+  const sample = (number, headerGap, pathGap) => {
+    const pr = pull(number, "Fixes #42");
+    pr.body += "TEST-CHANGE:" + headerGap + "NEW-COVERAGE\n  cart" + pathGap + "test.test.mjs\n";
+    return pr;
+  };
+  const p = project(t, [issue(42, ["approved"])], [
+    sample(1, " ", " "), sample(2, "<!-- note -->", " "), sample(3, " ", "`example`"),
+  ]);
+  p.configure();
+  const report = p.track();
+  assert.deepEqual(report.items[0].review, [1]);
+  // The header follows the five-line body. The path is one line later.
+  assert.match(report.warnings.join("\n"), /Ignored PR #2\. Line 6: Write the TEST-CHANGE header/);
+  assert.match(report.warnings.join("\n"), /Ignored PR #3\. Line 7: Write the exact test path/);
+  assert.deepEqual(p.board().writes, []);
+});
