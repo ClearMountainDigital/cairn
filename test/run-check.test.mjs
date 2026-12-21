@@ -1,19 +1,23 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 // Isolate simulated runner output from the test suite's own summary.
-function run(commands, requireTests = false) {
+function run(commands, requireTests = false, options) {
   const script = [
     'import { runCheck } from "./template/scripts/harness/run-check.mjs";',
     "const results = [];",
     "for (const command of " + JSON.stringify(commands) + ") {",
-    "  results.push(await runCheck({ requireTests: " + requireTests + " }, command));",
+    "  results.push(await runCheck({ requireTests: " + requireTests + " }, command, " + JSON.stringify(options) + "));",
     "}",
     'console.log("\\nRESULTS " + JSON.stringify(results));',
   ].join("\n");
   const result = spawnSync(process.execPath, ["--input-type=module", "--eval", script], {
-    env: { ...process.env, SAMPLE_VALUE: "gate fixture" }, encoding: "utf8", maxBuffer: 4 * 1024 * 1024,
+    env: { ...process.env, SAMPLE_VALUE: "gate fixture" }, input: "fixture\n", encoding: "utf8", maxBuffer: 4 * 1024 * 1024,
   });
   assert.equal(result.status, 0, result.stderr);
   const [stdout, data] = result.stdout.split("\nRESULTS ");
@@ -27,6 +31,27 @@ test("commands retain the shell, environment, and separate stdout and stderr str
   assert.deepEqual(result.statuses, ["passed"]);
   assert.equal(result.stdout, "gate fixture");
   assert.equal(result.stderr, "a warning");
+});
+
+test("bounded checks use the supplied checkout and environment without consuming input", t => {
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "cairn-check-")));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const result = run(['if read line; then exit 1; fi; pwd; printf "%s%s" "$SAMPLE_VALUE" "$CHECK_VALUE"; printf "CAIRN_TESTS=1" >&2'],
+    true, { cwd, env: { CHECK_VALUE: "isolated" }, timeoutMs: 5000 });
+  assert.deepEqual(result.statuses, ["passed"]);
+  assert.equal(result.stdout, cwd + "\nisolated");
+});
+
+test("a timeout stops children even after a successful shell exit and test report", async t => {
+  const cwd = mkdtempSync(join(tmpdir(), "cairn-timeout-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const marker = join(cwd, "late");
+  const result = run(["printf 'CAIRN_TESTS=1\n'; (sleep 0.3; printf late > \"$MARKER\") & exit 0"],
+    true, { env: { PATH: process.env.PATH, MARKER: marker }, timeoutMs: 100 });
+  assert.deepEqual(result.statuses, ["unverified"]);
+  assert.match(result.results[0].reason, /timed out.*100/i);
+  await delay(350);
+  assert.equal(existsSync(marker), false);
 });
 
 test("runner availability and test failures have distinct outcomes", () => {

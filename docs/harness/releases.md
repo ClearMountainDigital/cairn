@@ -108,7 +108,9 @@ gh pr merge <n> --merge --match-head-commit <reviewed commit>
 
 ## After a merge
 
-From any worktree with Cairn installed, including after a merge on GitHub, run
+Use a merge commit so its first parent holds the settings from before the change.
+Rebasing several commits can put new settings in that parent. From any worktree
+with Cairn installed, including after a merge on GitHub, run
 `gh pr view <n> --json state,baseRefName,mergeCommit`. Check for `MERGED`. Use
 `baseRefName` as the target and `mergeCommit.oid` as the full merge SHA.
 
@@ -116,29 +118,63 @@ From any worktree with Cairn installed, including after a merge on GitHub, run
 node scripts/harness/handoff.mjs <target> <merge-sha>
 ```
 
-This refreshes the origin tracking ref and verifies that the target contains the merge.
-Report publication and primary checkout status separately, including the path, branch,
-target and next step. The target may have advanced since the merge. The check leaves
-the primary branch, index and files alone. Stop cleanup if verification fails.
+Report three results separately. Include both commit IDs, the checkout path, branch and
+next step. Verify any tag or GitHub Release separately under [Tags](#tags).
 
-Ensure no other session is changing the primary checkout during an update.
-Only when the owner requests it, repeat the command with `--update`. It fast-forwards
-a clean primary checkout already on the target branch. For another branch, inspect
-`git status` and unpublished commits with the owner before switching. Preserve staged,
-unstaged and untracked work even when it resembles the merged change. Never automatically
-stash, reset or discard it. On a write error, inspect status and permissions before retrying.
-A failed write can leave partial changes.
+1. **Remote target.** Cairn fetches `origin/<target>` and looks for the merge on the
+   target's own line of commits (its first-parent history).
+2. **Merged result.** Cairn runs the [post-merge checks](checks.md#post-merge-checks)
+   on the latest target commit, which may be newer than the merge. It fetches again
+   after the checks. If the target moved during the run, the result is unverified.
+3. **Primary checkout.** By default Cairn reports its status and leaves its branch,
+   index and files alone.
 
-After an authorized update, compare `git rev-parse HEAD` with
-`git rev-parse refs/remotes/origin/<target>` in the primary checkout. Both must print the same
-commit. Rerun the check for a fresh comparison.
+### If verification stops
 
-Use Codex, Claude Code or Git for task worktree cleanup. Leave the primary checkout intact.
+On any nonzero exit, keep the task branch and worktree. A failed or unverified check
+blocks cleanup and local updates. Cairn records the result per target under
+`.git/harness/post-merge/` in the shared Git directory. The merge checker pauses
+automated merges into that target across worktrees in this clone.
 
-1. `git rev-list --count origin/<target>..<branch>` prints `0`.
-2. Delete the remote branch if it still exists.
-3. Leave the worktree, remove it from the main checkout (`git worktree remove`), and delete the
-   local branch. Never delete `main` or a `release/` branch.
+Tell Chris what failed. Restore the runner if a check could not run. If the merged
+code broke, have Chris land a repair on the target. If the target moved, check
+the new tip. In each case rerun the command above with the **original merge SHA**.
+A pass on the current target clears the pause.
+
+For example, a merge at `a12b345` reached `origin/main`. Another change landed
+at `c67d890`. If the build fails at `c67d890`, report the failure there. Keep the
+worktree and retry with the full ID of `a12b345` after the repair. A successful
+check of the repaired tip allows cleanup even if the primary checkout stays behind.
+
+If an interrupted run left a `.lock` file, check the process ID in it. Only after
+confirming that run has stopped, remove that lock and repeat the handoff.
+Keep the JSON report so the original merge still determines which checks run.
+
+If the original settings themselves cannot run, keep the pause in place. Only
+Chris can approve replacement checks. Have Chris land the corrected
+settings and verify a subsequent merge against them in a separate clone. After
+confirming that pass on the current target, Chris can archive the affected
+target's JSON report outside the shared directory and repeat that handoff here
+with the subsequent merge ID. Keep both reports and the original task until the
+new check passes here too.
+
+### Update only on request
+
+Only when Chris asks and no other session is changing the primary checkout,
+repeat the command with `--update`. After verification it can fast-forward a clean
+primary checkout already on the target, moving it directly to the verified commit.
+If refused, review the branch, `git status` and unpublished commits with Chris.
+Never automatically switch branches, stash, reset or discard local work. A failed
+write can leave partial changes. Inspect status and permissions before retrying.
+
+After an update, compare `git rev-parse HEAD` with `git rev-parse refs/remotes/origin/<target>`
+in the primary checkout. Both must print the verified commit.
+
+### Clean up only after success
+
+Follow the [merge skill](../../.agents/skills/merge/SKILL.md#5-clean-up). Keep any task
+with local edits, untracked files or unmerged commits. Leave the primary checkout,
+unrelated worktrees, `main` and all `release/` branches intact.
 
 ## Tags
 

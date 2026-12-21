@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
 import { stripVTControlCharacters } from "node:util";
 
@@ -110,22 +110,49 @@ function testSummary() {
   return { inspect, result };
 }
 
+function stopCheck(child) {
+  if (process.platform === "win32") {
+    if (child.exitCode === null && child.signalCode === null) {
+      spawnSync("taskkill", ["/pid", String(child.pid), "/t", "/f"], { stdio: "ignore", timeout: 5000 });
+      child.kill();
+    }
+  } else {
+    // A background process can hold the pipes open after the shell exits.
+    try { process.kill(-child.pid, "SIGKILL"); } catch { child.kill("SIGKILL"); }
+  }
+  child.stdout.destroy();
+  child.stderr.destroy();
+}
+
 /** Run one gate command, forwarding both streams while checking for evidence. */
-export async function runCheck(step, command) {
+export async function runCheck(step, command, { cwd, env = process.env, timeoutMs } = {}) {
   const summary = testSummary();
+  const bounded = timeoutMs !== undefined;
+  let timer;
+  let timedOut = false;
   try {
-    const child = spawn(command, { shell: true, stdio: ["inherit", "pipe", "pipe"], env: process.env });
+    const child = spawn(command, {
+      shell: true, cwd, env, stdio: [bounded ? "ignore" : "inherit", "pipe", "pipe"],
+      detached: bounded && process.platform !== "win32",
+    });
     forward(child.stdout, process.stdout, summary.inspect);
     forward(child.stderr, process.stderr, summary.inspect);
     const [code, signal] = await new Promise((resolve, reject) => {
       child.once("error", reject);
       child.once("close", (...args) => resolve(args));
+      if (bounded) timer = setTimeout(() => {
+        timedOut = true;
+        stopCheck(child);
+      }, timeoutMs);
     });
+    if (timedOut) return { status: "unverified", reason: "Command timed out after " + timeoutMs + " ms." };
     if (signal) return { status: "failed", reason: "Command stopped by " + signal + "." };
     if ([75, 126, 127].includes(code)) return { status: "unverified", reason: "Runner unavailable (exit " + code + ")." };
     if (code !== 0) return { status: "failed", reason: "Command exited with code " + code + "." };
     return summary.result(step.requireTests);
   } catch (error) {
     return { status: "unverified", reason: "Could not run command: " + error.message };
+  } finally {
+    clearTimeout(timer);
   }
 }

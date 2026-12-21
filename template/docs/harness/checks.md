@@ -81,3 +81,35 @@ every test was skipped. Verbose output shows which tests passed.
 A recognized empty or entirely skipped suite is **unverified**, even on exit 0.
 Exit codes 75, 126 and 127 also mean unverified. Check the runner and its output,
 then rerun the [gate](releases.md#two-gates). An unverified step blocks a pass.
+
+## Post-merge checks
+
+Choose a quick check that exercises the combined code. For example, a Node project
+can add `postMerge` to its existing `gate` object in `harness.config.json`.
+
+```json
+{
+  "postMerge": [
+    { "name": "Start the app", "run": "node --test test/start.test.mjs", "requireTests": true }
+  ]
+}
+```
+
+The [handoff](releases.md#after-a-merge) reads the target's settings from just before
+the merge (its first parent). Without `gate.postMerge`, Cairn uses the target's
+steps named `typecheck` from the first phase that has them, in order of `pr`,
+`release` and `prePush`. If there are none, including on an initial installation,
+it runs `git diff --check` from that parent to the current target. This fallback
+checks whitespace only. Add a project check to catch build or behaviour changes.
+
+Each step needs `name` and `run`. Optional `component` and `capability` use the same
+full-project selection as the release gate. A component named only in `postMerge`
+affects only that phase. Use `requireTests` for tests. PR and release gates reject
+an empty list or a missing name or command. At least one check must run during
+handoff. If all checks are skipped, the result stays unverified.
+
+Cairn runs each command locally with a 60-second limit in a temporary checkout of the
+exact target commit. It reuses no PR or CI results. Choose commands that can run
+without installed project dependencies, local environment files, secrets or the
+original checkout's Git settings. Keep tracked files unchanged. A command can
+write temporary build output. Exit 75 if a prerequisite is unavailable.

@@ -53,6 +53,13 @@
         "run": "npm run test:browser"
       }
     ],
+    "postMerge": [
+      {
+        "name": "Cairn installation",
+        "run": "node --test test/self-host.test.mjs",
+        "requireTests": true
+      }
+    ],
     "prePush": [
       {
         "name": "unit tests",
@@ -99,8 +106,8 @@
   ],
   "ownerMergesHeads": [],
   "blockSnapshotUpdates": true,
-  "harnessVersion": "3.2.0",
-  "harnessRevision": "sha256:adb1d857f820f13bf3d41c6277f2d9ee044f4f271bef9e7637c8f5a9e4d91270",
+  "harnessVersion": "3.3.0",
+  "harnessRevision": "sha256:b9dcfc33826f47ca64c7a1a3f66e2bc0657a123e1c905ea6ee96ef251455c48c",
   "installation": {
     "agents": [
       "claude",
@@ -109,34 +116,34 @@
     "gitHooks": true,
     "packageScripts": false,
     "files": {
-      ".agents/skills/merge/SKILL.md": "c5b2411055706da50e4fd4bcda1de09f4cb8555be42e3d82b3b4cf89e58e8ce9",
+      ".agents/skills/merge/SKILL.md": "42a2a9fd1d1ac4f419beae033292cf4992b198cc5fc8be01ea348d4871504458",
       ".agents/skills/pull-request/SKILL.md": "775a89565360cedb0c19fa18cb17492fee0553f8e2104f7edaa2e4e02ac840b2",
       ".claude/agents/change-reviewer.md": "154c2ae854ff075a343f434daead97f7c3d665c6114a7e3717567fc1125cd100",
       ".claude/agents/test-steward.md": "f9e71cc023acd588158d6be7787363dac8c23d67912ca3515c1fc62e5a49cc35",
       ".githooks/pre-commit": "30c35a1dd7606498abdbf39a22231a4c3169e9e80ec6d6e9811c883186bda24a",
       ".githooks/pre-push": "a737ad13e9ecd516487bf88f21c64184325db94ecfd358ea3261d1ba82b1fdf5",
       ".github/PULL_REQUEST_TEMPLATE.md": "fde8dc390f7ed21203aa2b3e3de30c5eeee462e79cab3ed990ab3591ccd62776",
-      "docs/harness/README.md": "8f0838cc9264efa771932beacfec8c251e4844021bfe6fd3d27ddb5133a2b9e5",
+      "docs/harness/README.md": "28fe0fc046ce2429b2a43705db21c18cc90d5ecce240a9028f923262c8676262",
       "docs/harness/branch-naming.md": "05b78588051b3e8ea227f536536da858855f484b41d4177fb6d42d31adc9152d",
-      "docs/harness/hooks.md": "473d0c3dda8a24f138677ac7315dc9860f71c1ba26a2039fe01ca432463b3033",
+      "docs/harness/hooks.md": "120cf4308e1fa929ffeef9862ca3e2a163eb2cb1cf86ed6768b6898eeb01297d",
       "docs/harness/pr-media.md": "128d1b1925ed818ff085e96dcaf59e20bce9214327d921d63f9f1b11c2ec2a30",
       "docs/harness/pull-requests.md": "47691c6c4a767e5bca260fe9f8eeec20c33ec372d3f94afa7fdeb069a2e56c84",
-      "docs/harness/releases.md": "8071f2bd61f917911f279e80265d76240a9c414615b5d1eac5135fa9e1fe9316",
+      "docs/harness/releases.md": "2d9099b4a0469e90f57a38180085e5f367d018d4622652b8d0171d2be409f638",
       "docs/harness/testing.md": "a9bb281fff67f334f74a87007e0984c579b58507c84ae1a0fbc5b88541b8a5bf",
       "docs/harness/writing.md": "29af95fc8457e4eaceb8792cf4b9645fa466739a4928e33c44731b49916e9c24",
       "scripts/harness/capture.mjs": "f2ab377a0dd83b02c51ce2be41b4586d9f7aa9232a3cdabed0851aa355c32518",
       "scripts/harness/check-branch-name.mjs": "4888821e53347db60a4a8b759259d908c9fbf56daa3927066a09bafa3349a0df",
-      "scripts/harness/gate.mjs": "13361d2a56e35baffeac16646c026810a89b7332717c349bc4613eb0e1e11b2d",
+      "scripts/harness/gate.mjs": "47264d640e35f63c36a7e80ae985c6f4255e9c97f1fba1db3bf039266ee9f2f4",
       "scripts/harness/git-hooks.mjs": "a9f56969b39d5c12ed234ab73ddd3dae58ea88cbf77bb77919727e1004ff39b3",
-      "scripts/harness/handoff.mjs": "2fc10764dcfc3e0065c921ac2a4cf892c3cb58f09fe92204bebe7a4f45b06904",
-      "scripts/harness/hooks/guard-bash.mjs": "c8b91d14b2060379d3107d96cbcd0845242abe35b297b735fca30b989be5482d",
+      "scripts/harness/handoff.mjs": "6601b4d9bdd806524d51d58e450094ea41d2d5e092aad129e71da8a5ab45e791",
+      "scripts/harness/hooks/guard-bash.mjs": "1541b062761d43927cf7ad1a5f28d9d9806253519a4072a82953529dba2d50df",
       "scripts/harness/hooks/post-edit.mjs": "f12cd7d8625a423afdd2727d6a527ae9c07c42005e0623d7424436bb28e522a6",
       "scripts/harness/hooks/session-start.mjs": "4fab328726ca3889be074fc545e17effb38cf53a49720d194002ff18b2263d3d",
       "scripts/harness/hooks/stop-reminder.mjs": "b18a5f72fd4f06c6fb0dc8bcee56b9dddcb715d4db233d4c823565bb25b89de0",
       "scripts/harness/lib.mjs": "7db7599931b8be5167f8cbe66741b190365f65d58af486b18167f08c605d6401",
       "scripts/harness/next-release.mjs": "f2ba5ad5c9ec2c46177847658a6f68eb185af4c37990683b3689176f4475f7f9",
       "scripts/harness/pr-check.mjs": "9954995b81942c11f56772ef336e272237937fc745b9ac794a82031fe747ed02",
-      "scripts/harness/pr-evidence.mjs": "87727b761e265900186a1cc6bcf70f357833f1d156cc95e6577ef30fae9b6999",
+      "scripts/harness/pr-evidence.mjs": "dd70eb744a742fdec5703b6d3cd55fe486dbba5939bb52cdc8783f787cf2dde9",
       "scripts/harness/prove-red.mjs": "c757519b8641277051fa55e717c134773a1a25b0b10ce34b918a45d751167056",
       "scripts/harness/review-still-valid.mjs": "d13ab81553e57e86fb5ca7e99a58b02faf8a50ac35202fe8135b7fa737285ecf",
       "scripts/harness/tag-release.mjs": "3d2c377dab5fcfc21e76e51e77284a17334dddb294725c6edf0c26415beda0ca",
@@ -148,10 +155,12 @@
       ".github/ISSUE_TEMPLATE/improvement.yml": "eb6ce945fc523deccaceddc0d0113ca417ff9d3bc153d120fb8f87a9ccde0234",
       ".github/ISSUE_TEMPLATE/parent.yml": "b7163098b163ea319164d0ccbf4db3a738a7cfffb00651f88be798afba36764f",
       "docs/harness/issues.md": "23fffe5ce3c6ded42b9b849f5ad1fedacf465ca25627f6bb28150cb99ddb4b60",
-      "docs/harness/checks.md": "d6b291b23bb07a5ba68fc0ecc9116936613ddc3451341845c8ffb3245f4c5814",
-      "scripts/harness/check-plan.mjs": "eef8f6862b1269d2e0d38e8cf408eb64e7ad3cf9943b7a68451c08e619ce3d86",
+      "docs/harness/checks.md": "55df6eee8a79180689569d5b87dbb44380954eb947b0f0e93c4c8f2d130ab097",
+      "scripts/harness/check-plan.mjs": "758f88ddb78f0c0d038bc3acd21c61bdd8fe401295a940c1cb24cbc58fdd4612",
       "scripts/harness/components.mjs": "11be22f779cb0ce4e97d6c2b13487934266856b188eb4a5be667b3a95f419dd2",
-      "scripts/harness/run-check.mjs": "ee5e180d7ec305f6b8413596904dbccc771e0372a9997fbf849ce020cb21f2a7"
+      "scripts/harness/run-check.mjs": "984241221a772973b1b3a3b8b601130e1bfe199f2ba53625de7cc3ac1d625e0f",
+      "scripts/harness/post-merge-state.mjs": "965329499a63b17ac865eaef881cc6260e0712e0459760f7946b274fab1df9b3",
+      "scripts/harness/post-merge.mjs": "3074153adbe2b9402a1b065680cd938b94143a86975e1435dc14073ceb5e5a8f"
     }
   }
 }

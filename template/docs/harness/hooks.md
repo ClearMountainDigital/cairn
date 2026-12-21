@@ -43,6 +43,10 @@ input, and both stop a command when the hook exits with code 2.
 | After a file edit | `post-edit.mjs` | Runs the `gate.onEdit` steps on the edited file, when there are any. |
 | Stop | `stop-reminder.mjs` | Gives the agent the acceptance list, so no session ends thinking it is done before the gate ran. Codex gets it after every turn. Claude Code gets it only while the checkout holds work the PR gate has not passed, because reading it costs Claude one more turn. A gate pass without the remote counts. On the default branch and on a release branch, the PR gate does not run, so commits not yet pushed to origin count instead. The list tells Claude to take no action while it waits for the user's answer. |
 
+The guard refuses `gh pr merge` with `--delete-branch` or `-d`. Keep the branch until
+[post-merge verification](releases.md#after-a-merge) passes. A failed or unverified
+result pauses further agent merges into that target across this clone's worktrees.
+
 Create or enter worktrees through your client or the explicit
 [workspace commands](branch-naming.md#worktrees). The session hook reports what it finds.
 The client or the explicit setup command handles environment files and packages.

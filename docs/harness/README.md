@@ -2,7 +2,7 @@
 
 This folder describes how work moves through Cairn: how branches are named, what is checked
 before a pull request, who merges, and how agents are kept to the rules. It is installed by
-Cairn (v3.2.0). The settings are in `harness.config.json`.
+Cairn (v3.3.0). The settings are in `harness.config.json`.
 
 | Page | Covers |
 | --- | --- |
@@ -28,6 +28,7 @@ Cairn (v3.2.0). The settings are in `harness.config.json`.
 | `node scripts/harness/gate.mjs release` | The release gate |
 | `node scripts/harness/pr-check.mjs --body-file <f>` | Checks a pull request body |
 | `node scripts/harness/pr-check.mjs --pr <n> --merge --head-commit <sha>` | Checks a merge |
+| `node scripts/harness/handoff.mjs <target> <merge-sha>` | [Checks the merged result before cleanup](releases.md#after-a-merge) and reports the primary checkout |
 | `node scripts/harness/prove-red.mjs <tests> -- <cmd>` | Runs new tests against the old code |
 | `node scripts/harness/review-still-valid.mjs <reviewed> <head> <target>` | Says whether a review carries over |
 | `node scripts/harness/workspace.mjs status` | Checks the current checkout before edits |

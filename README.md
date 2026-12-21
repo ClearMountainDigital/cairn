@@ -59,6 +59,8 @@ and default branch. It detects Node.js, Python, Go and Rust projects and suggest
 
 1. **Check the commands** in `harness.config.json`. Compare both `gate.pr` and `gate.release`
    with the tests and build commands you use for each language in your project.
+   Pick a [short post-merge check](template/docs/harness/checks.md#post-merge-checks)
+   that can run in a fresh checkout.
 2. **Add project context** in `AGENTS.md` and your team's vocabulary in `CONTEXT.md`.
 3. **If you use Codex**, run `/hooks` in the project and review the hooks before trusting them.
    Codex asks again when a hook changes.
@@ -111,6 +113,7 @@ when a project has no issue templates. Existing issue menus stay in place. No bo
 | **Open** | The agent runs your local checks. Cairn checks the pull request format and rejects owner boxes that are already ticked. |
 | **Review** | The agent fixes confirmed bugs the change introduces or worsens, reruns checks and reviews again. It tracks older bugs separately. |
 | **Merge** | The agent can merge routine work after the checks pass. Releases, changes to sign-in or payments, and edits to the rules need the owner. |
+| **Verify** | After you or the agent merge, the agent [checks the combined code](template/docs/harness/releases.md#after-a-merge) before cleanup. Your local checkout updates only on request. |
 
 **What Cairn checks.** Before an agent merges through the GitHub CLI, Cairn checks the
 target branch, the local check results and the commit IDs in the pull request. It

@@ -46,7 +46,9 @@ docs/harness/                  the documentation of every rule
 scripts/harness/
   lib.mjs                      config, git, target branch
   target-branch.mjs            prints where new work merges
-  handoff.mjs                  verifies a merge and reports the primary checkout
+  handoff.mjs                  verifies a merge and updates a clean primary checkout on request
+  post-merge.mjs               checks the fetched target in a temporary checkout
+  post-merge-state.mjs         records results and pauses merges per target across linked worktrees
   next-release.mjs             verifies the published merge before opening the next branch
   pr-evidence.mjs              checks the PR revision, target and local gate result
   check-branch-name.mjs        the branch rule
