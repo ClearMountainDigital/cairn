@@ -2,7 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { DEFAULTS, fetchTargets, git, gitCommonDir, targetFor } from "./lib.mjs";
+import { DEFAULTS, fetchTargets, git, gitCommonDir, gitPaths, targetFor } from "./lib.mjs";
 import { requireVerifiedTarget } from "./post-merge-state.mjs";
 
 const FULL_SHA = /^[0-9a-f]{40}$/;
@@ -10,16 +10,22 @@ const TEST_FILES = "(^|/)(__tests__|tests?|e2e|spec)/|\\.(test|spec)\\.[a-z0-9]+
 
 /** Use the complete diff for risk and test declarations, including both sides of renames. */
 export function changedPaths(config, base, head) {
-  const diff = git(["diff", "--no-renames", "--name-status", "-z", base, ...(head ? [head] : []), "--"]);
-  if (diff === null) throw new Error("Could not determine the changed paths. Fetch the PR branch and retry.");
+  const entries = gitPaths(["diff", "--no-renames", "--name-status", "-z", base, ...(head ? [head] : []), "--"]);
   const pattern = new RegExp(config.testFiles ?? TEST_FILES);
-  const entries = diff.split("\0");
   const files = [];
   const tests = [];
   for (let i = 0; i + 1 < entries.length; i += 2) {
     const path = entries[i + 1];
-    files.push({ path });
+    files.push({ path, status: entries[i] });
     if (entries[i] !== "A" && pattern.test(path)) tests.push(path);
+  }
+  // A draft can name new cases before staging. Never include the local
+  // working tree when checking a submitted revision.
+  if (!head) {
+    const tracked = new Set(files.map(file => file.path));
+    for (const path of gitPaths(["ls-files", "-z", "--others", "--exclude-standard"])) {
+      if (!tracked.has(path)) files.push({ path, status: "A" });
+    }
   }
   return { files, tests };
 }
