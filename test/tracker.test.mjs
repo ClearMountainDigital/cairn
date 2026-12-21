@@ -300,10 +300,15 @@ test("tracker 8. An indented or unfinished fenced example cannot supply a board 
     { ...pull(1, ""), body: "<!-- harness-pr: 2 -->\n   ```md\n" + example + "   ```\n" },
     { ...pull(2, ""), body: "<!-- harness-pr: 2 -->\n ~~~\n" + example },
     { ...pull(3, ""), body: "<!-- harness-pr: 2 -->\n````\n```\n" + example + "````\n" },
+    { ...pull(4, ""), body: "<!-- harness-pr: 2 -->\n```md\n   ```<!-- example -->\n" + example + "```\n" },
   ]);
   p.configure();
   const result = p.track();
   assert.deepEqual(result.items[0].review, [], "An example created a false review request");
   assert.equal(result.items[0].proposed, "Cleared");
   assert.deepEqual(p.board().writes, []);
+  const b = p.board();
+  b.pulls = [{ ...pull(5, ""), body: "<!-- harness-pr: 2 -->\n<!--\n```md\n-->\n" + example }];
+  p.save(b);
+  assert.deepEqual(p.track().items[0].review, [5], "A hidden fence cannot swallow a visible relationship");
 });

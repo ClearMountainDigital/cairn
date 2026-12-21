@@ -1,21 +1,32 @@
 /** Removes comments, fenced code and inline code, so samples are not read as the body. */
 export function visibleText(body, inline = "") {
-  // A fence can be indented up to three spaces. A shorter marker in a
-  // nested example cannot end it, and an unfinished example runs to EOF.
-  let fence = "";
-  return body.replace(/\r\n?/g, "\n")
+  // In a code block, comments are literal. In a comment, fences are literal.
+  let fence = "", comment = false;
+  const visible = [];
+  for (const line of body.replace(/\r\n?/g, "\n").split("\n")) {
+    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fence) {
+      if (marker && marker[1].startsWith(fence) && /^[ \t]*$/.test(marker[2])) fence = "";
+      continue;
+    }
+    if (!comment && marker && !(marker[1][0] === "`" && marker[2].includes("`"))) {
+      fence = marker[1];
+      continue;
+    }
+
+    let start = 0, text = "";
+    while (start < line.length) {
+      const delimiter = comment ? "-->" : "<!--";
+      const index = line.indexOf(delimiter, start);
+      if (!comment) text += line.slice(start, index === -1 ? line.length : index);
+      if (index === -1) break;
+      comment = !comment;
+      start = index + delimiter.length;
+    }
+    visible.push(text);
+  }
+  return visible.join("\n")
     .replace(/`([a-f0-9]{7,40})`/g, "$1")
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .split("\n").filter(line => {
-      const match = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
-      if (fence) {
-        if (match && match[1].startsWith(fence) && !match[2].trim()) fence = "";
-        return false;
-      }
-      if (!match || (match[1][0] === "`" && match[2].includes("`"))) return true;
-      fence = match[1];
-      return false;
-    }).join("\n")
     .replace(/`[^`\n]*`/g, inline);
 }
 
