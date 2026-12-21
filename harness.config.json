@@ -100,7 +100,7 @@
   "ownerMergesHeads": [],
   "blockSnapshotUpdates": true,
   "harnessVersion": "3.2.0",
-  "harnessRevision": "sha256:6b1d137b49b74ad74562201ef7e6ce98e7b871b29c9043a09f539913bbb250a6",
+  "harnessRevision": "sha256:adb1d857f820f13bf3d41c6277f2d9ee044f4f271bef9e7637c8f5a9e4d91270",
   "installation": {
     "agents": [
       "claude",
@@ -148,10 +148,10 @@
       ".github/ISSUE_TEMPLATE/improvement.yml": "eb6ce945fc523deccaceddc0d0113ca417ff9d3bc153d120fb8f87a9ccde0234",
       ".github/ISSUE_TEMPLATE/parent.yml": "b7163098b163ea319164d0ccbf4db3a738a7cfffb00651f88be798afba36764f",
       "docs/harness/issues.md": "23fffe5ce3c6ded42b9b849f5ad1fedacf465ca25627f6bb28150cb99ddb4b60",
-      "docs/harness/checks.md": "c370d7ff4e5c0840a347ecb7885d04afde8bd1e44e9db5d7dae02b15ef0d5e07",
+      "docs/harness/checks.md": "d6b291b23bb07a5ba68fc0ecc9116936613ddc3451341845c8ffb3245f4c5814",
       "scripts/harness/check-plan.mjs": "eef8f6862b1269d2e0d38e8cf408eb64e7ad3cf9943b7a68451c08e619ce3d86",
       "scripts/harness/components.mjs": "11be22f779cb0ce4e97d6c2b13487934266856b188eb4a5be667b3a95f419dd2",
-      "scripts/harness/run-check.mjs": "a00471de7185127bcfac349e9c4cca0a66e72255444f2bc75a5649299bda900f"
+      "scripts/harness/run-check.mjs": "ee5e180d7ec305f6b8413596904dbccc771e0372a9997fbf849ce020cb21f2a7"
     }
   }
 }

@@ -65,6 +65,8 @@ test("test checks require actual results, ordinary commands may rely on the exit
     "printf '3 total\n'",
     "printf 'Tests: 4 total\n'",
     "printf '2 warnings\n'",
+    "printf '0 skipped\n'",
+    "printf '0 pending\n'",
     "printf 'const text = \"# tests 0\";\n'",
   ];
   assert.deepEqual(run(incidental).statuses, incidental.map(() => "passed"));
@@ -110,9 +112,15 @@ test("Go and Rust can report empty packages alongside executed tests", () => {
     "ok  example/tool  (cached)\n" + emptyGo,
     emptyRust.replace("0 passed", "2 passed") + emptyRust,
   ];
-  for (const requireTests of [false, true]) {
-    assert.deepEqual(run(reports.map(text => "printf '" + text + "'"), requireTests).statuses,
-      ["unverified", "unverified", "unverified", "passed", "passed", "passed"]);
+  const commands = reports.map(text => "printf '" + text + "'");
+  assert.deepEqual(run(commands).statuses, ["unverified", "unverified", "unverified", "passed", "passed", "passed"]);
+  // A plain Go package success can include only skips. Strict checks need a test result.
+  assert.deepEqual(run(commands, true).statuses, ["unverified", "unverified", "unverified", "unverified", "unverified", "passed"]);
+  const skipped = "--- SKIP: TestFoo (0.00s)\nPASS\nok\texample/tool\t0.001s\n";
+  const passed = "--- PASS: TestBar (0.01s)\nPASS\nok\texample/other\t(cached)\n";
+  for (const strict of [false, true]) {
+    assert.deepEqual(run([skipped, skipped + passed, passed + skipped].map(text => "printf '%s' '" + text + "'"), strict).statuses,
+      ["unverified", "passed", "passed"]);
   }
 });
 

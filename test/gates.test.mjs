@@ -248,6 +248,23 @@ test("check selection 9. A passing shell command cannot skip a stricter test req
   assert.match(push.stdout + push.stderr, /unverified project/);
 });
 
+test("check selection 10. A successful Go package with only skipped tests earns no pass", (t) => {
+  const { cwd, write, commit, check } = project(t, {}, {}, { pr: [
+    { name: "Go suite", requireTests: true, run: "cat .git/report" },
+    { name: "build", run: "echo '0 skipped'" },
+  ] });
+  write("main.go", "package main");
+  const head = commit();
+  const receipt = join(cwd, ".git/harness/gate-evidence", head + ".json");
+  for (const status of ["SKIP", "PASS", "SKIP"]) {
+    write(".git/report", "=== RUN   TestFoo\n--- " + status + ": TestFoo (0.00s)\nPASS\nok\texample/tool\t0.001s\n");
+    const result = check("pr");
+    assert.equal(result.status, status === "PASS" ? 0 : 1, result.stdout);
+    assert.equal(existsSync(receipt), status === "PASS");
+    assert.match(result.stdout, status === "PASS" ? /passed build/ : /unverified Go suite/);
+  }
+});
+
 test("a filtered PR runs no checks and earns no pass, even with a live local origin", (t) => {
   const { cwd, write, git, commit, check } = project(t, { devDependencies: { vitest: "1" } }, {}, {
     prePush: [{ name: "independent", run: "node -e 'process.exit(1)'" }],

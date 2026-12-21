@@ -25,9 +25,8 @@ function forward(source, destination, inspect) {
 // True for an executed suite, false for an empty suite, null for other logs.
 // A Go or Rust command may report many packages, including empty ones.
 function resultCounts(line) {
-  if (/^\?\s+\S+\s+\[no test files\]$/.test(line)) return false;
-  const go = /^ok\s+\S+\s+(?:[\d.]+s|\(cached\))(\s+\[no tests to run\])?$/.exec(line);
-  if (go) return !go[1];
+  const go = /^--- (PASS|SKIP): \S+ \([\d.]+s\)$/.exec(line);
+  if (go) return go[1] === "PASS";
   const rust = /^test result: ok\. (\d+) passed; \d+ failed;/.exec(line);
   if (rust) return Number(rust[1]) > 0;
 
@@ -38,7 +37,7 @@ function resultCounts(line) {
     .replace(/ (?:\(\d+\)|\([\d.]+(?:ms|s|m|h)\)|in [\d.]+s)$/, "")
     .split(/, | \| /);
   if (!counts.every(item => /^\d+ (?:passed|passing|skipped|todo|pending|total|deselected|warnings?)$/.test(item))) return null;
-  if (counts.every(item => / (?:total|warnings?)$/.test(item))) return null;
+  if (counts.every(item => / (?:total|warnings?)$/.test(item) || /^0 (?:skipped|pending|todo|deselected)$/.test(item))) return null;
   return counts.some(item => /^[1-9]\d* pass(?:ed|ing)$/.test(item));
 }
 
@@ -46,6 +45,8 @@ function testSummary() {
   let ran = false;
   let empty = false;
   let skipped = false;
+  let goPackage = false;
+  let emptyGoPackage = false;
   let total;
   let passed;
   let excluded = 0;
@@ -71,6 +72,12 @@ function testSummary() {
                /^(?:=+ )?(?:no|0) tests ran(?: in [\d.]+s)?(?: =+)?$/i.test(line) ||
                /^Tests:?\s+(?:0 total|no tests)$/.test(line)) {
       empty = true;
+    } else if (/^\?\s+\S+\s+\[no test files\]$/.test(line) ||
+               /^ok\s+\S+\s+(?:[\d.]+s|\(cached\))\s+\[no tests to run\]$/.test(line)) {
+      emptyGoPackage = true;
+    } else if (/^ok\s+\S+\s+(?:[\d.]+s|\(cached\))$/.test(line)) {
+      // A non-verbose Go package can be successful even when every test skipped.
+      goPackage = true;
     } else if ((match = /^(?:#|ℹ) (tests|pass|skipped|todo) (\d+)$/.exec(line))) {
       // Node TAP and spec reporters include skipped tests in the total.
       const count = Number(match[2]);
@@ -93,6 +100,7 @@ function testSummary() {
 
   function result(requireTests) {
     nextSuite();
+    if (emptyGoPackage && !goPackage) skipped = true;
     if (empty || (skipped && !ran)) return { status: "unverified", reason: "No tests ran or all tests were skipped." };
     if (requireTests && !ran) {
       return { status: "unverified", reason: "No test count reported. Print CAIRN_TESTS=<n> with the number of tests run." };

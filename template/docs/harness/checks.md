@@ -75,6 +75,8 @@ owner when the last signal disappears or a component moves.
 Use `requireTests: true` for a test step. Cairn needs a successful command and a
 recognized report showing tests ran. A custom runner can print `CAIRN_TESTS=<n>` on
 its own line with the actual number run. Leave this option out for builds and linters.
+For Go, use `go test -v ./...` with this option. A package can print `ok` even when
+every test was skipped. Verbose output shows which tests passed.
 
 A recognized empty or entirely skipped suite is **unverified**, even on exit 0.
 Exit codes 75, 126 and 127 also mean unverified. Check the runner and its output,
