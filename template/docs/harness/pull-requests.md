@@ -186,6 +186,11 @@ For every changed or deleted test, write a separate block in Technical details.
 Choose a [test code](testing.md). Put the exact repository path and an
 explanation on separate indented lines. Use the old path for a renamed test.
 Write the block as plain text outside code fences and comments.
+Keep the header at the left margin. Put examples with escaped backticks or
+comment markers in a fenced code block. Close inline code on the same line.
+Start multiline HTML comments on a separate line and put any following text
+on a new line. If the checker cannot tell where an example ends, it reports
+the line to correct. A sample cannot supply part of a path or declaration.
 
 ```text
 TEST-CHANGE: BEHAVIOUR-CHANGED (#12)

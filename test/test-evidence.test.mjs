@@ -186,3 +186,24 @@ test("5. Treat HTML comments in code samples literally and still check the text 
   }
   refused(check(declared + "\n<!--\n" + regression, head), /close.*comment/i);
 });
+
+test("6. Report ambiguous Markdown at the source line instead of accepting hidden evidence", t => {
+  const { check, commit } = project(t, "MAINTENANCE");
+  const head = commit();
+  const declared = "TEST-CHANGE: COUNTER-STANDARD\n  cart.test.mjs\n  The rule requires exact cents.";
+  // 1. Escaped backticks do not start a code span around a comment opener.
+  const escaped = "Sample \\`<!--\\`\n" + declared + "\n-->";
+  for (const revision of [undefined, head]) {
+    refused(check(escaped, revision), /Line \d+.*backtick/i);
+    // 2. Neither malformed markup nor fragments on either side of a sample count.
+    for (const note of ["Text <!-- open\nend -->", "`unterminated", "<!-- unfinished", "~~~example",
+      "<!-->\nTEST-CHANGE: REGRESSION\n-->", "<!-- note -->TEST-CHANGE: REGRESSION"]) {
+      refused(check(declared + "\n" + note, revision), /Line \d+/);
+    }
+    refused(check(declared.replace("COUNTER", "COU`sample`NTER"), revision), /TEST-CHANGE|not one of/);
+    refused(check(declared.replace("cart.", "cart<!-- example -->."), revision), /cart\.test\.mjs/);
+    // 3. Clear examples, inline commands and ordinary comments still work.
+    const notes = ["``a ` and <!--``", "Sample `<!--`", "Details <!-- note -->", "<!-- instruction\nend -->"];
+    accepted(check(notes.join("\n") + "\n" + declared, revision), "unambiguous text");
+  }
+});

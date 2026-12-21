@@ -23,6 +23,10 @@ code applies to a deleted file. Review the actual assertions and verify that
 each claimed result came from the named case. For a broken test, continue to
 use one of [the seven codes](#the-seven-codes) below.
 
+The validator checks whether the named file changed and how Git records
+the change. Reviewers check that the file contains the stated test, including
+when the project uses a custom test location.
+
 ## Test classes
 
 | Class | Example | Expected to break? | Who may change it |

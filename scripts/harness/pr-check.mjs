@@ -30,48 +30,72 @@ const NEVER_NONE = new Set(["Requirements and proof", "Undo"]);
 
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Removes comments, fenced code and inline code, so samples are not read as the body. */
+/** Read plain lines and a small set of explicit examples. Never splice evidence across a sample. */
 export function visibleText(body, inline = "", problems = []) {
-  let fence = "", comment = false;
-  const visible = [];
-  for (const line of body.replace(/\r\n?/g, "\n").split("\n")) {
-    // Read the raw line. Removing a literal HTML comment inside a sample
-    // could turn a line of code into a closing fence.
-    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
-    if (fence) {
-      if (marker && marker[1].startsWith(fence) && /^[ \t]*$/.test(marker[2])) fence = "";
-      continue;
+  let block;
+  const lines = body.replace(/\r\n?/g, "\n").split("\n");
+  const visible = lines.map((line, index) => {
+    const number = index + 1;
+    const reject = message => {
+      problems.push("Line " + number + ": " + message);
+      return "";
+    };
+    // Only a literal closing marker ends the current block. Read it before
+    // interpreting any comments, escapes or inline examples.
+    const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (block?.marker) {
+      if (fence && fence[1].startsWith(block.marker) && /^[ \t]*$/.test(fence[2])) block = undefined;
+      return "";
     }
-    // A backtick in the opening line's description makes it an inline
-    // span, not the start of a fenced example that can hide later checks.
-    if (!comment && marker && !(marker[1][0] === "`" && marker[2].includes("`"))) {
-      fence = marker[1];
-      continue;
-    }
-    // An inline code span can quote a comment opener. Inside a comment,
-    // only the closing delimiter matters, even across lines.
-    const token = /<!--|(?<!`)(`+)(?!`)(.*?)(?<!`)\1(?!`)/g;
-    let start = 0, text = "";
-    while (start < line.length) {
-      if (comment) {
-        const end = line.indexOf("-->", start);
-        if (end === -1) break;
-        comment = false;
-        start = end + 3;
-        continue;
+    if (block) {
+      const end = line.indexOf("-->");
+      if (end !== -1) {
+        block = undefined;
+        if (line.slice(end + 3).trim()) return reject("Put text after a comment on a new line.");
       }
-      token.lastIndex = start;
-      const match = token.exec(line);
-      text += line.slice(start, match?.index ?? line.length);
-      if (!match) break;
-      if (match[0] === "<!--") comment = true;
-      else text += /^[a-f0-9]{7,40}$/.test(match[2]) ? match[2] : inline;
-      start = token.lastIndex;
+      return "";
     }
-    visible.push(text);
-  }
-  if (fence) problems.push("Close the code fence before the end of the pull request.");
-  if (comment) problems.push("Close the HTML comment before the end of the pull request.");
+    if (fence && !(fence[1][0] === "`" && fence[2].includes("`"))) {
+      block = { marker: fence[1], number };
+      return "";
+    }
+
+    // Inline examples must close on this line. Leave a space so fragments
+    // on either side cannot combine into a declaration or a file name.
+    const tokens = /<!--|`+/g;
+    let text = "", start = 0, token;
+    while ((token = tokens.exec(line))) {
+      text += line.slice(start, token.index);
+      if (line[token.index - 1] === "\\") {
+        return reject("Put escaped backticks or comment markers in a fenced example.");
+      }
+      if (token[0] === "<!--") {
+        if (/^-?>/.test(line.slice(tokens.lastIndex))) return reject("Use a complete HTML comment or a fenced example.");
+        const end = line.indexOf("-->", tokens.lastIndex);
+        if (end === -1) {
+          if (!/^ {0,3}$/.test(line.slice(0, token.index))) return reject("Start a multiline HTML comment on its own line.");
+          block = { number };
+          return "";
+        }
+        start = tokens.lastIndex = end + 3;
+        text += " ";
+      } else {
+        const from = tokens.lastIndex;
+        let close;
+        do { close = tokens.exec(line); } while (close && close[0] !== token[0]);
+        if (!close) return reject("Close inline code with matching backticks on this line or use a fenced example.");
+        const value = line.slice(from, close.index);
+        text += /^[a-f0-9]{7,40}$/.test(value) ? value : (inline || " ");
+        start = tokens.lastIndex;
+      }
+    }
+    text += line.slice(start);
+    if (/^\s*TEST-CHANGE:/.test(text) && !/^\s*TEST-CHANGE:/.test(line)) {
+      return reject("Put the TEST-CHANGE header on its own line outside examples.");
+    }
+    return text;
+  });
+  if (block) problems.push("Line " + block.number + ": Close the " + (block.marker ? "code fence" : "HTML comment") + " before the end of the pull request.");
   return visible.join("\n");
 }
 
